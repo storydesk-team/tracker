@@ -841,7 +841,20 @@ function viewSummary(){
   const people = db.users.filter(u=>u.active || db.tasks.some(t=>t.assignee===u.id && inMonth(t.completedAt, m))).map(u=>({u, s:monthStats(m, u.id)}))
     .sort((a,b)=>b.s.done-a.s.done || a.u.name.localeCompare(b.u.name));
   const mine = monthStats(m, me.id);
-  return `<div class="page-head"><div><h1>Monthly summary</h1><div class="sub">Work completed in ${esc(label)}, for each person and the whole team.</div></div>
+  const myDone = db.tasks.filter(t=>t.status==='Completed' && t.assignee===me.id && inMonth(t.completedAt, m)).sort((a,b)=>a.completedAt<b.completedAt?1:-1);
+  const myList = `<div class="card"><h3>Tasks you completed</h3>${myDone.length ? `<div class="table-wrap"><table><thead><tr><th>Task</th><th>Project</th><th>Due</th><th>Completed</th><th class="num">Corr.</th></tr></thead><tbody>
+    ${myDone.map(t=>{ const late = t.dueDate && localDay(t.completedAt)>t.dueDate; return `<tr class="click" data-act="go" data-id="#/task/${t.id}"><td><b>${esc(t.title)}</b></td><td>${esc(projectById(t.projectId)?.name||'—')}</td>
+      <td>${fmtDate(t.dueDate)}</td><td>${fmtDate(localDay(t.completedAt))}${late?' <span class="due over">Late</span>':''}</td><td class="num">${(t.corrOur||0)+(t.corrClient||0)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No tasks completed this month.</div>'}</div>`;
+  const head = `<div class="page-head"><div><h1>Monthly summary</h1><div class="sub">${isAdmin() ? `Work completed in ${esc(label)}, for each person and the whole team.` : `Your work in ${esc(label)}.`}</div></div>`;
+  if (!isAdmin()) return head + `<div class="head-actions month-nav"><button class="btn" data-act="month" data-id="${shift(-1)}">${ic('back')}</button>
+      <input type="month" id="fmonth" value="${m}" max="${monthKey(new Date())}">
+      <button class="btn" data-act="month" data-id="${shift(1)}" ${m>=monthKey(new Date())?'disabled':''} style="transform:scaleX(-1)">${ic('back')}</button></div></div>
+  <div class="card"><h3>Your summary</h3><div class="mini-stats">
+    <div><b>${mine.done}</b><span>Tasks completed</span></div><div><b>${mine.onTime}</b><span>On time</span></div><div><b>${mine.late}</b><span>Late</span></div>
+    <div><b>${mine.projects}</b><span>Projects</span></div><div><b>${mine.corrOur+mine.corrClient}</b><span>Corrections (${mine.corrOur} our · ${mine.corrClient} client)</span></div></div>
+    <div class="muted" style="margin-top:10px">${mine.edit} edit · ${mine.dop} DOP · ${mine.direction} direction</div></div>
+  ${myList}`;
+  return head + `
     <div class="head-actions month-nav"><button class="btn" data-act="month" data-id="${shift(-1)}">${ic('back')}</button>
       <input type="month" id="fmonth" value="${m}" max="${monthKey(new Date())}">
       <button class="btn" data-act="month" data-id="${shift(1)}" ${m>=monthKey(new Date())?'disabled':''} style="transform:scaleX(-1)">${ic('back')}</button></div></div>
