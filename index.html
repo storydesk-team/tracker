@@ -634,7 +634,7 @@ function viewDashboard(){
 
   const upcoming = open.filter(t=>t.dueDate && daysUntil(t.dueDate) <= 7).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).slice(0,10);
   return `<div class="page-head"><div><h1>Hi ${esc(me.name)}</h1><div class="sub">Here is where the team's work stands today.</div></div>
-    ${isAdmin()?`<div class="head-actions"><button class="btn primary" data-act="newProject">${ic('plus')}New project</button></div>`:''}</div>
+    <div class="head-actions"><button class="btn primary" data-act="newProject">${ic('plus')}New project</button></div></div>
   <div class="stats">
     ${stat('Active projects', activeProjects.length, '#/projects', 'film', 'indigo')}
     ${stat('Open tasks', open.length, '#/board', 'list', 'blue')}
@@ -663,7 +663,7 @@ function feedHtml(list){
 /* ---------------- projects ---------------- */
 function viewProjects(){
   return `<div class="page-head"><div><h1>Projects</h1><div class="sub">${db.projects.length} project${db.projects.length===1?'':'s'}</div></div>
-    ${isAdmin()?`<div class="head-actions"><button class="btn primary" data-act="newProject">${ic('plus')}New project</button></div>`:''}</div>
+    <div class="head-actions"><button class="btn primary" data-act="newProject">${ic('plus')}New project</button></div></div>
   <div class="filters">
     <div class="search">${ic('search')}<input id="fq" placeholder="Search project, client, writer…" value="${esc(ui.pq)}"></div>
     <select id="fstatus">${options(PROJECT_STATUSES, ui.pstatus, 'All statuses')}</select>
@@ -700,7 +700,7 @@ function viewProject(id){
   const acts = db.activity.filter(a=>a.projectId===p.id).slice(0,15);
   return `${backBtn('#/projects')}
   <div class="page-head" style="margin-top:6px"><div><h1>${esc(p.name)}</h1><div class="sub">${esc(p.client||'No client')} · ${esc(p.type||'No type')} &nbsp;${projStatusPill(p.status)}</div></div>
-    ${isAdmin()?`<div class="head-actions"><button class="btn" data-act="editProject" data-id="${p.id}">Edit project</button><button class="btn danger" data-act="deleteProject" data-id="${p.id}">Delete</button></div>`:''}</div>
+    ${(isAdmin()||p.createdBy===me.id)?`<div class="head-actions"><button class="btn" data-act="editProject" data-id="${p.id}">Edit project</button>${isAdmin()?`<button class="btn danger" data-act="deleteProject" data-id="${p.id}">Delete</button>`:''}</div>`:''}</div>
   <div class="grid side-r">
     <div>
       <div class="card"><div class="card-head"><h3>Tasks</h3>
