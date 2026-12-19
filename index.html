@@ -321,6 +321,29 @@
   #toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,8px);background:#111827;color:#fff;padding:11px 18px;border-radius:12px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60;max-width:90vw;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:9px}
   #toast::before{content:"";width:8px;height:8px;border-radius:50%;background:#4ade80}
   #toast.show{opacity:1;transform:translate(-50%,0)}
+  .bell{margin-left:auto;position:relative;width:34px;height:34px;border-radius:10px;border:1px solid #232a42;background:#141a2c;color:#c7cbe0;display:grid;place-items:center;cursor:pointer}
+  .bell:hover,.bell.open{background:#1d2540;color:#fff}
+  .bell svg{width:17px;height:17px}
+  .bell .dot{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;border:2px solid #0f1424}
+  .notif-panel{position:fixed;top:14px;left:258px;width:370px;max-width:calc(100vw - 24px);max-height:calc(100vh - 28px);display:flex;flex-direction:column;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-lg);z-index:55;overflow:hidden}
+  .notif-head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--border-2)}
+  .notif-head b{font-size:14px}
+  .notif-list{overflow-y:auto}
+  .notif-item{display:flex;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border-2);cursor:pointer;align-items:flex-start}
+  .notif-item:hover{background:#f7f8fc}
+  .notif-item.unread{background:#f3f5ff}
+  .notif-item.unread .ntext{font-weight:600}
+  .notif-item .ntext{font-size:13px;color:var(--text);line-height:1.4}
+  .notif-item small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px;font-weight:400}
+  .notif-item .udot{width:8px;height:8px;border-radius:50%;background:var(--primary);margin-top:6px;flex-shrink:0}
+  .notif-item:not(.unread) .udot{background:transparent}
+  #notif-pops{position:fixed;top:16px;right:16px;display:flex;flex-direction:column;gap:10px;z-index:70;width:340px;max-width:calc(100vw - 32px)}
+  .notif-pop{background:#111827;color:#fff;border-radius:12px;padding:12px 14px;box-shadow:var(--shadow-lg);cursor:pointer;display:flex;gap:10px;align-items:flex-start;animation:popin .25s ease}
+  .notif-pop svg{width:17px;height:17px;flex-shrink:0;margin-top:1px;color:#a5b4fc}
+  .notif-pop .ntext{font-size:13px;line-height:1.4}
+  .notif-pop .x{margin-left:auto;background:none;border:0;color:#9ca3af;cursor:pointer;font-size:16px;line-height:1}
+  @keyframes popin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  @media (max-width:900px){ .notif-panel{left:12px;top:70px} }
   #busy{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:6px 14px 6px 12px;border-radius:999px;font-size:12px;font-weight:600;z-index:70;display:none;align-items:center;gap:8px;box-shadow:var(--shadow-md)}
   #busy::before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .7s linear infinite}
   body.busy #busy{display:flex}
@@ -346,6 +369,7 @@
 <div id="app"><div class="loading"><div class="spinner"></div>Loading the tracker…</div></div>
 <div id="modal-root"></div>
 <div id="toast"></div>
+<div id="notif-pops"></div>
 <div id="busy">Saving…</div>
 
 <script>
@@ -376,7 +400,7 @@ let pendingRender = false;
 let modalHandler = null, modalCancel = null;
 let route = '#/';
 const navStack = ['#/'];
-const ui = { pq:'', pstatus:'', ptype:'', boardUser:'all', month:'' };
+const ui = { pq:'', pstatus:'', ptype:'', boardUser:'all', month:'', notifOpen:false };
 
 /* ---------------- server ---------------- */
 function readToken(){ try { return localStorage.getItem(TOKEN_KEY); } catch(e){ return null; } }
@@ -399,7 +423,38 @@ function server(fn, ...args){
     .then(txt => JSON.parse(txt));
 }
 function setBusy(on){ busy = on; document.body.classList.toggle('busy', on); }
-function applyResult(r){ db = r.state; me = db.me; rev = r.rev; }
+function applyResult(r){ db = r.state; db.notifs = db.notifs || []; me = db.me; rev = r.rev; notifPopups(); }
+
+/* ---------------- notifications ---------------- */
+const notifSeen = { user:null, ids:new Set() };
+function notifPopups(){
+  if (!me) return;
+  const fresh = notifSeen.user === me.id;
+  if (!fresh) { notifSeen.user = me.id; notifSeen.ids = new Set(); }
+  const unseen = db.notifs.filter(n => !n.read && !notifSeen.ids.has(n.id));
+  db.notifs.forEach(n => notifSeen.ids.add(n.id));
+  if (fresh) unseen.slice(0, 3).reverse().forEach(showPop);
+}
+function notifTitle(){ const n = db.notifs.filter(x=>!x.read).length; document.title = (n ? '('+n+') ' : '') + 'StoryDesk – Job Tracker'; }
+function showPop(n){
+  const box = $('#notif-pops'); if (!box) return;
+  const el = document.createElement('div'); el.className = 'notif-pop'; el.dataset.id = n.id;
+  el.innerHTML = `${ic('bell')}<div class="ntext">${esc(n.text)}</div><button type="button" class="x" title="Dismiss">×</button>`;
+  el.addEventListener('click', e => { el.remove(); if (!e.target.classList.contains('x')) openNotif(n.id); });
+  box.prepend(el); while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => el.remove(), 8000);
+}
+async function openNotif(id){
+  const n = db.notifs.find(x=>x.id===id); ui.notifOpen = false;
+  if (n && !n.read) { n.read = true; server('api', token, 'readNotifs', { ids:[id] }).catch(()=>{}); }
+  render(); if (n && n.link) go(n.link);
+}
+function notifPanel(){
+  if (!ui.notifOpen) return '';
+  const list = db.notifs, unread = list.filter(n=>!n.read).length;
+  return `<div class="notif-panel"><div class="notif-head"><b>Notifications</b>${unread?`<button class="btn sm" data-act="readAll">Mark all read</button>`:''}</div>
+    <div class="notif-list">${list.length ? list.map(n=>`<div class="notif-item ${n.read?'':'unread'}" data-act="openNotif" data-id="${n.id}"><span class="udot"></span><div class="ntext">${esc(n.text)}<small>${fmtTime(n.at)}</small></div></div>`).join('') : '<div class="empty">No notifications yet.</div>'}</div></div>`;
+}
 
 /** Sends one change to the server. Returns an error string, or {ok, extra}. */
 async function api(action, payload){
@@ -440,12 +495,13 @@ function isTyping(){
   return !!(a && a.closest && a.closest('#app') && (a.tagName==='TEXTAREA' || a.tagName==='SELECT' || (a.tagName==='INPUT' && a.type!=='checkbox')));
 }
 function localLogout(msg){
-  saveToken(null); db = null; me = null; closeModal(); route = '#/'; navStack.length = 0; navStack.push('#/');
+  saveToken(null); db = null; me = null; closeModal(); ui.notifOpen = false; document.title = 'StoryDesk – Job Tracker'; $('#notif-pops').innerHTML = ''; route = '#/'; navStack.length = 0; navStack.push('#/');
   render(); if (msg) setTimeout(()=>{ const e=$('#loginErr'); if (e) e.textContent = msg; });
 }
 
 /* ---------------- icons ---------------- */
 const ICONS = {
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   chart:'<path d="M3 3v18h18"/><path d="M7 15v2M11 11v6M15 7v10M19 12v5"/>',
   chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/>',
   dashboard:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -573,6 +629,7 @@ function render(){
 }
 
 function shell(page, html){
+  notifTitle();
   if (page==='project') page = 'projects';
   if (page==='task') page = 'board';
   const myCount = db.transfers.filter(x=>x.status==='pending' && x.to===me.id).length
@@ -581,7 +638,7 @@ function shell(page, html){
   const link = (p, href, icon, label, badge) => `<a href="${href}" class="${page===p?'active':''}">${ic(icon)}<span class="lbl">${label}</span>${badge?`<span class="badge">${badge}</span>`:''}</a>`;
   return `<div class="shell">
     <aside class="side">
-      <div class="brand"><div class="logo-mark">SD</div><div>StoryDesk<small>Job Tracker</small></div></div>
+      <div class="brand"><div class="logo-mark">SD</div><div>StoryDesk<small>Job Tracker</small></div>${(()=>{ const n=db.notifs.filter(x=>!x.read).length; return `<button class="bell ${ui.notifOpen?'open':''}" data-act="toggleNotifs" title="Notifications">${ic('bell')}${n?`<span class="dot">${n>99?'99+':n}</span>`:''}</button>`; })()}</div>
       <nav>
         <div class="nav-label">Workspace</div>
         ${link('dashboard','#/','dashboard','Dashboard', reviewCount)}
@@ -597,6 +654,7 @@ function shell(page, html){
         <button class="btn sm" data-act="logout" title="Log out">${ic('logout')}Log out</button></div>
       </div>
     </aside>
+    ${notifPanel()}
     <main class="main"><div class="content">${html}</div>
       <div class="foot-note"><span class="live-dot"></span>Live · shared with the whole team, updates from others appear automatically</div>
     </main>
@@ -1302,6 +1360,9 @@ async function act(a, id, el){
     case 'editTask': modalTask(id); break;
     case 'editLinks': modalLinks(id); break;
     case 'month': ui.month = id; render(); break;
+    case 'toggleNotifs': ui.notifOpen = !ui.notifOpen; render(); break;
+    case 'openNotif': openNotif(id); break;
+    case 'readAll': db.notifs.forEach(n=>{ n.read = true; }); render(); server('api', token, 'readNotifs', {}).then(r=>{ if (r && r.state) { applyResult(r); render(); } }).catch(()=>{}); break;
     case 'deleteChat': {
       if (!await confirmBox('Delete this message?', 'Delete', true)) return;
       await run('deleteChat', { id }, 'Message deleted'); break;
@@ -1407,6 +1468,7 @@ async function onForm(kind, form){
 /* ---------------- global events ---------------- */
 document.addEventListener('click', e => {
   if (e.target.classList && e.target.classList.contains('overlay')) { closeModal(true); return; }
+  if (ui.notifOpen && !e.target.closest('.notif-panel, .bell')) { ui.notifOpen = false; render(); }
   const nav = e.target.closest('a[href^="#/"]');
   if (nav) { e.preventDefault(); go(nav.getAttribute('href')); return; }
   const el = e.target.closest('[data-act]');
@@ -1421,6 +1483,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key==='Escape' && $('#modal-root').innerHTML) closeModal(true);
+  else if (e.key==='Escape' && ui.notifOpen) { ui.notifOpen = false; render(); }
   if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && e.target.matches('.cmt-form textarea')) e.target.form.requestSubmit();
   if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.chat-form textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
