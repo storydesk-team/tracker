@@ -263,6 +263,7 @@
   .chip input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
   .chip:has(input:checked){background:var(--primary);border-color:var(--primary);color:#fff}
   .chip:has(input:focus-visible){box-shadow:0 0 0 4px var(--primary-ring)}
+  .chips .chip-add{width:150px;height:36px;padding:6px 14px;border-radius:999px;border-style:dashed;margin:0;font-size:13px}
   .add-new{margin-top:8px}
   .team-box{background:#fafbfd;border:1px solid var(--border-2);border-radius:12px;padding:14px 14px 2px;margin-bottom:16px}
   .stepper{display:inline-flex;align-items:center;border:1px solid #d9dce5;border-radius:var(--radius-sm);overflow:hidden;background:#fff}
@@ -943,6 +944,7 @@ const failed = r => typeof r === 'string';
 /* ---------------- forms ---------------- */
 const sortAZ = list => list.slice().sort((a,b)=>a.localeCompare(b, undefined, {sensitivity:'base'}));
 const isAIType = t => /\bAI\b/i.test(t||'');
+const isFilmType = t => !isAIType(t) && /film|reel/i.test(t||'');   // Film / Reel always has a Director and DOP
 // Dropdown (A–Z) with a "+ Add new" option that reveals a text box.
 function pickList(name, label, list, sel){
   const known = !sel || list.some(v=>v===sel);
@@ -950,10 +952,17 @@ function pickList(name, label, list, sel){
   return `<label>${label}<select name="${name}__sel" data-addnew="${name}"><option value="">— Select —</option>${opts}${!known?`<option selected>${esc(sel)}</option>`:''}<option value="__new">+ Add new…</option></select>
     <input class="add-new" name="${name}__new" placeholder="Type the new name" style="display:none"></label>`;
 }
-function chips(name, list, sel, type='radio'){
+function chips(name, list, sel, type='radio', addable=false){
   const has = v => Array.isArray(sel) ? sel.includes(v) : v===sel;
-  return `<div class="chips">${list.map(v=>`<label class="chip"><input type="${type}" name="${name}" value="${esc(v)}" ${has(v)?'checked':''}>${esc(v)}</label>`).join('')}</div>`;
+  return `<div class="chips">${sortAZ(list).map(v=>`<label class="chip"><input type="${type}" name="${name}" value="${esc(v)}" ${has(v)?'checked':''}>${esc(v)}</label>`).join('')}
+    ${addable?`<input class="chip-add" name="${name}__new" placeholder="+ Add new">`:''}</div>`;
 }
+// Picked chips plus anything typed in "+ Add new" (saved to the dropdown list by the server).
+function chipValues(form, name){
+  const all = new FormData(form), extra = String(all.get(name+'__new')||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return [...all.getAll(name), ...extra];
+}
+const chipValue = (form, name) => { const v = chipValues(form, name); return v[v.length-1] || ''; };
 function personSelect(name, sel){
   const list = db.users.filter(u=>u.active || u.id===sel).sort((a,b)=>a.name.localeCompare(b.name));
   return `<select name="${name}"><option value="">Open – anyone can take it</option>${list.map(u=>`<option value="${esc(u.id)}" ${u.id===sel?'selected':''}>${esc(u.name)}${u.active?'':' (inactive)'}</option>`).join('')}</select>`;
@@ -987,17 +996,17 @@ function projectForm(p={}, team){
 // Footage source, AI credits (AI projects only) and tools – filled by the creator or by the editor when they start.
 function productionFields(p, type){
   const s = db.settings;
-  return `<div class="fgroup"><span class="flabel">Footage source</span>${chips('footageSource', s.sources, p.footageSource)}</div>
+  return `<div class="fgroup"><span class="flabel">Footage source</span>${chips('footageSource', s.sources, p.footageSource, 'radio', true)}</div>
     <div class="ai-only" style="${isAIType(type)?'':'display:none'}"><label>AI credits used<input name="aiCredits" value="${esc(p.aiCredits)}" placeholder="e.g. 1200 credits"></label></div>
-    <div class="fgroup"><span class="flabel">Tools used</span>${chips('tools', s.tools, p.tools||[], 'checkbox')}</div>`;
+    <div class="fgroup"><span class="flabel">Tools used</span>${chips('tools', s.tools, p.tools||[], 'checkbox', true)}</div>`;
 }
 // team = { shoot, director, dop, videos:[{key,name,editor}] }
 function teamSection(type, team){
   if (!type) return `<p class="note">Choose the project type to set up the team.</p>`;
-  const ai = isAIType(type), w = videoWord(type), vids = team.videos;
-  return `${ai ? `<p class="note">AI project – no shoot or DOP needed.</p>` :
+  const ai = isAIType(type), film = isFilmType(type), w = videoWord(type), vids = team.videos, shoot = film || team.shoot;
+  return `${ai ? `<p class="note">AI project – no shoot or DOP needed.</p>` : film ? '' :
     `<div class="fgroup"><span class="flabel">Is there a shoot?</span>${chips('shoot', ['Yes','No'], team.shoot?'Yes':'No')}</div>`}
-  ${!ai && team.shoot ? `<div class="team-box"><div class="form-row"><label>Director${personSelect('director', team.director)}</label><label>DOP${personSelect('dop', team.dop)}</label></div></div>` : ''}
+  ${!ai && shoot ? `<div class="team-box"><div class="form-row"><label>Director${personSelect('director', team.director)}</label><label>DOP${personSelect('dop', team.dop)}</label></div></div>` : ''}
   <div class="fgroup"><span class="flabel">How many ${w.toLowerCase()}s?</span>
     <div class="stepper"><button type="button" data-vid="-1" aria-label="Fewer">−</button><span id="vidCount">${vids.length}</span><button type="button" data-vid="1" aria-label="More">+</button></div></div>
   <div class="team-box">
@@ -1026,9 +1035,9 @@ function modalProject(id){
   openModal(p?'Edit project':'New project', projectForm(p||{}, team), p?'Save changes':'Create project', async (fd, form) => {
     readTeam(form, team);
     const pick = k => fd[k+'__sel']==='__new' ? (fd[k+'__new']||'').trim() : (fd[k+'__sel']||'');
-    const data = { name: fd.name, client: pick('client'), writer: pick('writer'), ae: pick('ae'), type: fd.type||'', shoot: team.shoot,
+    const data = { name: fd.name, client: pick('client'), writer: pick('writer'), ae: pick('ae'), type: fd.type||'', shoot: isFilmType(fd.type) || team.shoot,
       status: fd.status, deadline: fd.deadline, scriptLink: fd.scriptLink, storyboardLink: fd.storyboardLink, links: fd.links, notes: fd.notes,
-      footageSource: fd.footageSource||'', aiCredits: fd.aiCredits||'', tools: new FormData(form).getAll('tools') };
+      footageSource: chipValue(form,'footageSource'), aiCredits: fd.aiCredits||'', tools: chipValues(form,'tools') };
     if (!data.type) return 'Choose the project type.';
     const w = videoWord(data.type);
     const payload = { director: team.director, dop: team.dop, videos: team.videos.map((v,i)=>({ key:v.key, name: (v.name||'').trim() || `${w} ${i+1}`, editor: v.editor })) };
@@ -1062,13 +1071,13 @@ function roleFields(t, p){
   if (t.slot==='dop') return `<label>Camera<input name="camera" value="${esc(p.camera)}" placeholder="e.g. Sony FX6"></label>
     <label>Lenses<input name="lenses" value="${esc(p.lenses)}" placeholder="e.g. 24-70mm, 50mm prime"></label>`;
   if (t.slot==='director') return `<div class="form-row"><label>Shoot date<input type="date" name="shootDate" value="${esc(p.shootDate)}"></label><div></div></div>
-    <div class="fgroup"><span class="flabel">Crew needed <span class="hint">(pick only the ones this shoot needs)</span></span>${chips('crew', sortAZ(db.settings.crew||[]), p.crew||[], 'checkbox')}</div>`;
+    <div class="fgroup"><span class="flabel">Crew needed <span class="hint">(pick only the ones this shoot needs)</span></span>${chips('crew', db.settings.crew||[], p.crew||[], 'checkbox', true)}</div>`;
   return productionFields(p, p.type);
 }
 function roleDetails(fd, form){
   const all = new FormData(form);
-  return { footageSource: fd.footageSource||'', aiCredits: fd.aiCredits||'', tools: all.getAll('tools'),
-    camera: fd.camera||'', lenses: fd.lenses||'', shootDate: fd.shootDate||'', crew: all.getAll('crew') };
+  return { footageSource: chipValue(form,'footageSource'), aiCredits: fd.aiCredits||'', tools: chipValues(form,'tools'),
+    camera: fd.camera||'', lenses: fd.lenses||'', shootDate: fd.shootDate||'', crew: chipValues(form,'crew') };
 }
 function modalStart(t, update){
   const p = projectById(t.projectId);
