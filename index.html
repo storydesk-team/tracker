@@ -244,6 +244,11 @@
   .mini-stats span{font-size:12px;color:var(--muted);font-weight:500}
   .section-title{font-size:15px;font-weight:700;margin:22px 0 10px}
   @media (max-width:700px){ .mini-stats{grid-template-columns:repeat(2,1fr)} }
+  .work-path{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-2)}
+  .work-path .flabel{display:block;margin-bottom:6px}
+  .wp-row{display:flex;gap:8px;align-items:center}
+  .wp-row code{flex:1;min-width:0;background:#f3f5fa;border:1px solid var(--border-2);border-radius:8px;padding:7px 10px;font-size:12.5px;word-break:break-all;color:var(--text)}
+  .wp-small{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--muted);margin-top:3px;word-break:break-all}
   .cmt-form{display:flex;gap:10px;align-items:flex-end}
   .cmt-form textarea{min-height:46px}
 
@@ -400,7 +405,7 @@ let pendingRender = false;
 let modalHandler = null, modalCancel = null;
 let route = '#/';
 const navStack = ['#/'];
-const ui = { pq:'', pstatus:'', ptype:'', boardUser:'all', month:'', notifOpen:false };
+const ui = { pq:'', pstatus:'', ptype:'', boardUser:'me', month:'', notifOpen:false };
 
 /* ---------------- server ---------------- */
 function readToken(){ try { return localStorage.getItem(TOKEN_KEY); } catch(e){ return null; } }
@@ -495,7 +500,7 @@ function isTyping(){
   return !!(a && a.closest && a.closest('#app') && (a.tagName==='TEXTAREA' || a.tagName==='SELECT' || (a.tagName==='INPUT' && a.type!=='checkbox')));
 }
 function localLogout(msg){
-  saveToken(null); db = null; me = null; closeModal(); ui.notifOpen = false; document.title = 'StoryDesk – Job Tracker'; $('#notif-pops').innerHTML = ''; route = '#/'; navStack.length = 0; navStack.push('#/');
+  saveToken(null); db = null; me = null; closeModal(); ui.notifOpen = false; ui.boardUser = 'me'; document.title = 'StoryDesk – Job Tracker'; $('#notif-pops').innerHTML = ''; route = '#/'; navStack.length = 0; navStack.push('#/');
   render(); if (msg) setTimeout(()=>{ const e=$('#loginErr'); if (e) e.textContent = msg; });
 }
 
@@ -823,7 +828,7 @@ function viewProject(id){
       <div class="card"><div class="card-head"><h3>Team &amp; tasks</h3></div>
         <div class="table-wrap"><table><thead><tr><th>Task</th><th>Assignee</th><th>Priority</th><th>Due</th><th>Status</th><th class="num">Corr.</th><th></th></tr></thead><tbody>
         ${ts.length ? ts.map(t=>`<tr class="click" data-act="go" data-id="#/task/${t.id}">
-          <td><b>${esc(t.title)}</b>${pendingTransfer(t.id)?' <span class="tag-transfer">Transfer pending</span>':''}</td>
+          <td><b>${esc(t.title)}</b>${pendingTransfer(t.id)?' <span class="tag-transfer">Transfer pending</span>':''}${t.workPath?`<div class="wp-small" title="Work folder">${esc(t.workPath)}</div>`:''}</td>
           <td>${who(t.assignee)}</td><td>${prioPill(t.priority)}</td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td>
           <td class="num">${(t.corrOur||0)+(t.corrClient||0)}</td>
           <td>${!t.assignee && t.status!=='Completed' ? `<button class="btn sm primary" data-act="claim" data-id="${t.id}">Take this</button>`:''}</td></tr>`).join('')
@@ -955,7 +960,7 @@ function taskActionButtons(t){
   if (isAdmin() && t.status==='Completed') b.push(`<button class="btn" data-act="reopen" data-id="${t.id}">Reopen</button>`);
   if (isAdmin()) { b.push(`<button class="btn" data-act="editTask" data-id="${t.id}">Edit / assign</button>`); b.push(`<button class="btn danger" data-act="deleteTask" data-id="${t.id}">Delete</button>`); }
   else if (mine) b.push(`<button class="btn" data-act="editLinks" data-id="${t.id}">Update links</button>`);
-  if ((mine || isAdmin()) && t.status!=='Backlog' && t.status!=='Assigned') b.push(`<button class="btn" data-act="roleDetails" data-id="${t.id}">${t.slot==='dop'?'Camera &amp; lenses':t.slot==='director'?'Shoot date &amp; crew':'Footage &amp; tools'}</button>`);
+  if ((mine || isAdmin()) && t.status!=='Backlog' && t.status!=='Assigned') b.push(`<button class="btn" data-act="roleDetails" data-id="${t.id}">${t.slot==='dop'?'Camera &amp; lenses':t.slot==='director'?'Shoot date &amp; crew':'Folder, footage &amp; tools'}</button>`);
   return b.join('');
 }
 function viewTask(id){
@@ -996,7 +1001,7 @@ function viewTask(id){
         ${fieldBox('Due date', dueTag(t))}${fieldBox('Created', fmtTime(t.createdAt))}
         ${fieldBox('Corrections (our side)', t.corrOur||0)}${fieldBox('Corrections (client side)', t.corrClient||0)}
         ${fieldBox('Draft export', linkHtml(t.draftLink,'Open draft'))}${fieldBox('Final file', linkHtml(t.finalLink,'Open final'))}
-      </div></div>
+      </div>${isEditSlot(t) ? `<div class="work-path"><span class="flabel">Work folder</span>${t.workPath ? `<div class="wp-row"><code>${esc(t.workPath)}</code><button class="btn sm" data-act="copyPath" data-id="${t.id}">Copy</button></div>` : `<div class="muted">Not added yet${t.assignee===me.id?' – use “Folder, footage &amp; tools” to add it':''}.</div>`}</div>` : ''}</div>
       <div class="card"><h3>History</h3>${feedHtml(acts)}</div>
     </div>
   </div>`;
@@ -1241,17 +1246,19 @@ function modalProject(id){
 }
 // What each role fills in when they start (and can update later):
 // editors – footage source, AI credits, tools; DOP – camera, lenses; Director – shoot date, crew.
+const isEditSlot = t => (t.slot||'').startsWith('v:');
 function roleFields(t, p){
   if (t.slot==='dop') return `<label>Camera<input name="camera" value="${esc(p.camera)}" placeholder="e.g. Sony FX6"></label>
     <label>Lenses<input name="lenses" value="${esc(p.lenses)}" placeholder="e.g. 24-70mm, 50mm prime"></label>`;
   if (t.slot==='director') return `<div class="form-row"><label>Shoot date<input type="date" name="shootDate" value="${esc(p.shootDate)}"></label><div></div></div>
     <div class="fgroup"><span class="flabel">Crew needed <span class="hint">(pick only the ones this shoot needs)</span></span>${chips('crew', db.settings.crew||[], p.crew||[], 'checkbox', true)}</div>`;
-  return productionFields(p, p.type);
+  return `<label>Work folder on your system <span class="hint">(where this video's project files are saved)</span>
+      <input name="workPath" value="${esc(t.workPath)}" placeholder="e.g. C:\\Work\\HLL\\New Year video"></label>` + productionFields(p, p.type);
 }
 function roleDetails(fd, form){
   const all = new FormData(form);
   return { footageSource: chipValue(form,'footageSource'), aiCredits: fd.aiCredits||'', tools: chipValues(form,'tools'),
-    camera: fd.camera||'', lenses: fd.lenses||'', shootDate: fd.shootDate||'', crew: chipValues(form,'crew') };
+    workPath: (fd.workPath||'').trim(), camera: fd.camera||'', lenses: fd.lenses||'', shootDate: fd.shootDate||'', crew: chipValues(form,'crew') };
 }
 function modalStart(t, update){
   const p = projectById(t.projectId);
@@ -1360,6 +1367,8 @@ async function act(a, id, el){
     case 'editTask': modalTask(id); break;
     case 'editLinks': modalLinks(id); break;
     case 'month': ui.month = id; render(); break;
+    case 'copyPath': { const t = taskById(id); if (!t) return;
+      try { await navigator.clipboard.writeText(t.workPath); toast('Folder path copied'); } catch(e) { toast('Copy failed – select the path and copy it'); } break; }
     case 'toggleNotifs': ui.notifOpen = !ui.notifOpen; render(); break;
     case 'openNotif': openNotif(id); break;
     case 'readAll': db.notifs.forEach(n=>{ n.read = true; }); render(); server('api', token, 'readNotifs', {}).then(r=>{ if (r && r.state) { applyResult(r); render(); } }).catch(()=>{}); break;
