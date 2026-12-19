@@ -772,7 +772,7 @@ function taskActionButtons(t){
   const b = [], mine = t.assignee===me.id, pt = pendingTransfer(t.id);
   if (!t.assignee && t.status!=='Completed') b.push(`<button class="btn primary" data-act="claim" data-id="${t.id}">Take this task</button>`);
   if (mine && t.status==='Assigned') b.push(`<button class="btn primary" data-act="start" data-id="${t.id}">Start work</button>`);
-  if (mine && t.status==='In Progress') b.push(`<button class="btn primary" data-act="submit" data-id="${t.id}">Submit for internal review</button>`);
+  if (mine && t.status==='In Progress') b.push(`<button class="btn primary" data-act="submit" data-id="${t.id}">${(t.slot==='dop'||t.slot==='director')?'Mark done':'Submit for internal review'}</button>`);
   if (mine && t.status==='Corrections') b.push(`<button class="btn primary" data-act="start" data-id="${t.id}">Start corrections</button>`);
   if (isAdmin() && t.status==='Internal Review') {
     b.push(`<button class="btn ok" data-act="approveInternal" data-id="${t.id}">Approve → send to client</button>`);
@@ -1206,6 +1206,7 @@ async function act(a, id, el){
     }
     case 'submit': {
       const t = taskById(id);
+      if (t && (t.slot==='dop'||t.slot==='director')) { await run('submit', { id }, 'Marked done'); break; }
       if (t && !t.draftLink && !await confirmBox('There is no draft link on this task yet. Submit it for review anyway?', 'Submit anyway')) return;
       await run('submit', { id }, 'Sent for internal review'); break;
     }
