@@ -839,10 +839,10 @@ function viewMy(){
 
 /* ---------------- team (admin) ---------------- */
 function viewTeam(){
-  const rows = db.users.slice().sort((a,b)=>(b.active-a.active)||(a.role===b.role?a.name.localeCompare(b.name):a.role==='admin'?-1:1)).map(u=>{
+  const rows = db.users.slice().sort((a,b)=>(b.active-a.active)||a.name.localeCompare(b.name)).map(u=>{
     const ts = db.tasks.filter(t=>t.assignee===u.id);
     const corr = ts.reduce((a,t)=>a+(t.corrOur||0)+(t.corrClient||0),0);
-    return `<tr style="${u.active?'':'opacity:.55'}"><td>${who(u.id)}</td><td><code>${esc(u.username)}</code></td><td style="text-transform:capitalize">${esc(u.role)}</td>
+    return `<tr style="${u.active?'':'opacity:.55'}"><td>${who(u.id)}</td><td><code>${esc(u.username)}</code></td>
       <td>${u.active?(u.mustChange?'<span class="pill st-in-progress">Must set password</span>':'<span class="pill st-completed">Active</span>'):'<span class="pill st-backlog">Deactivated</span>'}</td>
       <td class="num">${ts.filter(t=>t.status!=='Completed').length}</td><td class="num">${ts.filter(t=>t.status==='Completed').length}</td><td class="num">${corr}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-act="editMember" data-id="${u.id}">Edit</button> <button class="btn sm" data-act="resetPw" data-id="${u.id}">Reset password</button>
@@ -851,7 +851,7 @@ function viewTeam(){
   return `<div class="page-head"><div><h1>Team</h1><div class="sub">${activeUsers().length} active members</div></div>
     <div class="head-actions"><button class="btn primary" data-act="addMember">${ic('plus')}Add member</button></div></div>
   <div class="card flush"><div class="table-wrap"><table>
-    <thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th><th class="num">Active tasks</th><th class="num">Completed</th><th class="num">Corrections</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Login ID</th><th>Status</th><th class="num">Active tasks</th><th class="num">Completed</th><th class="num">Corrections</th><th></th></tr></thead>
     <tbody>${rows}</tbody></table></div></div>
   <p class="muted">Deactivated members can't log in, but their past work and history are kept. Reassign their open tasks first.</p>`;
 }
