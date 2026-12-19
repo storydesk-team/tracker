@@ -223,6 +223,27 @@
   .cmt-meta{font-size:12px;color:var(--muted);margin-bottom:4px}
   .cmt-meta b{color:var(--text);font-weight:600}
   .cmt-text{white-space:pre-wrap;word-break:break-word;color:var(--text-2)}
+  .chat-card h3{display:flex;align-items:center;gap:8px}
+  .chat-card h3 svg{width:17px;height:17px;color:var(--primary)}
+  .chat-list{max-height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 2px 12px;margin-bottom:10px;border-bottom:1px solid var(--border-2)}
+  .chat-msg{display:flex;gap:8px;align-items:flex-end;max-width:92%}
+  .chat-msg.mine{align-self:flex-end;flex-direction:row-reverse}
+  .chat-bubble{background:#f3f5fa;border:1px solid var(--border-2);border-radius:12px 12px 12px 4px;padding:7px 11px;min-width:0}
+  .chat-msg.mine .chat-bubble{background:#eef1ff;border-color:#d9defc;border-radius:12px 12px 4px 12px}
+  .chat-meta{font-size:11.5px;color:var(--muted);margin-bottom:2px;display:flex;align-items:center;gap:4px}
+  .chat-del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 2px;margin-left:auto}
+  .chat-del:hover{color:var(--danger)}
+  .chat-form{display:flex;gap:8px;align-items:flex-end}
+  .chat-form textarea{min-height:44px;resize:vertical}
+  .month-nav{display:flex;align-items:center;gap:6px}
+  .month-nav input{width:auto}
+  .month-nav .btn svg{margin:0}
+  .mini-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .mini-stats div{background:#f8f9fc;border:1px solid var(--border-2);border-radius:11px;padding:12px;text-align:center}
+  .mini-stats b{display:block;font-size:22px;font-weight:700;color:var(--primary)}
+  .mini-stats span{font-size:12px;color:var(--muted);font-weight:500}
+  .section-title{font-size:15px;font-weight:700;margin:22px 0 10px}
+  @media (max-width:700px){ .mini-stats{grid-template-columns:repeat(2,1fr)} }
   .cmt-form{display:flex;gap:10px;align-items:flex-end}
   .cmt-form textarea{min-height:46px}
 
@@ -355,7 +376,7 @@ let pendingRender = false;
 let modalHandler = null, modalCancel = null;
 let route = '#/';
 const navStack = ['#/'];
-const ui = { pq:'', pstatus:'', ptype:'', boardUser:'all' };
+const ui = { pq:'', pstatus:'', ptype:'', boardUser:'all', month:'' };
 
 /* ---------------- server ---------------- */
 function readToken(){ try { return localStorage.getItem(TOKEN_KEY); } catch(e){ return null; } }
@@ -425,6 +446,8 @@ function localLogout(msg){
 
 /* ---------------- icons ---------------- */
 const ICONS = {
+  chart:'<path d="M3 3v18h18"/><path d="M7 15v2M11 11v6M15 7v10M19 12v5"/>',
+  chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/>',
   dashboard:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   board:'<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
@@ -540,6 +563,7 @@ function render(){
     case 'task':     html = viewTask(id); break;
     case 'board':    html = viewBoard(); break;
     case 'my':       html = viewMy(); break;
+    case 'summary':  html = viewSummary(); break;
     case 'team':     html = isAdmin() ? viewTeam() : denied(); break;
     case 'settings': html = isAdmin() ? viewSettings() : denied(); break;
     default:         html = viewDashboard();
@@ -564,6 +588,7 @@ function shell(page, html){
         ${link('projects','#/projects','folder','Projects')}
         ${link('board','#/board','board','Task Board')}
         ${link('my','#/my','check','My Tasks', myCount)}
+        ${link('summary','#/summary','chart','Monthly Summary')}
         ${isAdmin() ? '<div class="nav-label">Admin</div>' + link('team','#/team','users','Team') + link('settings','#/settings','settings','Settings') : ''}
       </nav>
       <div class="side-foot">
@@ -759,12 +784,84 @@ function viewProject(id){
       <div class="card"><h3>Notes</h3><div class="cmt-text">${esc(p.notes) || '<span class="muted">No notes.</span>'}</div></div>
     </div>
     <div>
+      ${chatCard(p)}
       <div class="card"><h3>Progress</h3>${progressBar(projectProgress(p))}<div class="muted" style="margin-top:6px">${ts.filter(t=>t.status==='Completed').length} of ${ts.length} tasks completed</div></div>
       <div class="card"><h3>Corrections</h3><div class="corr-box"><div><b>${c.total}</b><span>Total</span></div><div><b>${c.our}</b><span>Our side</span></div><div><b>${c.client}</b><span>Client side</span></div></div></div>
       <div class="card"><h3>Links</h3>${links.length ? links.map(l=>`<div style="margin-bottom:6px">${linkHtml(l)}</div>`).join('') : '<div class="muted">No links.</div>'}</div>
       <div class="card"><h3>History</h3>${feedHtml(acts)}</div>
     </div>
   </div>`;
+}
+
+/* ---------------- project chat ---------------- */
+function chatCard(p){
+  const msgs = db.comments.filter(c=>c.kind==='chat' && c.projectId===p.id).sort((a,b)=>a.at<b.at?-1:1);
+  return `<div class="card chat-card"><h3>${ic('chat')}Project chat</h3>
+    <div class="chat-list" id="chatList">${msgs.length ? msgs.map(m=>`<div class="chat-msg ${m.by===me.id?'mine':''}">
+      ${m.by===me.id?'':avatar(m.by,'sm')}<div class="chat-bubble"><div class="chat-meta"><b>${esc(userName(m.by))}</b> · ${fmtTime(m.at)}${(m.by===me.id||isAdmin())?` <button type="button" class="chat-del" data-act="deleteChat" data-id="${m.id}" title="Delete message">×</button>`:''}</div>
+      <div class="cmt-text">${esc(m.text)}</div></div></div>`).join('') : '<div class="muted">No messages yet. Start the conversation – everyone on the team can see this chat.</div>'}</div>
+    <form class="chat-form" data-form="chat" data-id="${p.id}"><textarea name="text" rows="2" placeholder="Message the team… (Enter to send, Shift+Enter for a new line)" required></textarea><button class="btn primary">Send</button></form>
+  </div>`;
+}
+
+/* ---------------- monthly summary ---------------- */
+const monthKey = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const localDay = iso => { const d=new Date(iso); return monthKey(d)+'-'+String(d.getDate()).padStart(2,'0'); };
+const inMonth = (iso, m) => !!iso && localDay(iso).slice(0,7)===m;
+const roleOf = t => t.slot==='director' ? 'direction' : t.slot==='dop' ? 'dop' : (t.slot||'').startsWith('v:') ? 'edit' : 'other';
+function projectDoneAt(p){
+  if (p.status!=='Completed') return null;
+  if (p.completedAt) return p.completedAt;
+  const ds = tasksOf(p.id).map(t=>t.completedAt).filter(Boolean).sort();
+  return ds.length ? ds[ds.length-1] : null;
+}
+function monthStats(m, userId){
+  const done = db.tasks.filter(t=>t.status==='Completed' && inMonth(t.completedAt, m) && (!userId || t.assignee===userId));
+  const onTime = done.filter(t=>t.dueDate && localDay(t.completedAt)<=t.dueDate).length;
+  const late = done.filter(t=>t.dueDate && localDay(t.completedAt)>t.dueDate).length;
+  const corr = db.comments.filter(c=>c.kind==='correction' && inMonth(c.at, m)).filter(c=>{ const t=taskById(c.taskId); return t && (!userId || t.assignee===userId); });
+  const projIds = new Set(done.map(t=>t.projectId).filter(Boolean));
+  const by = r => done.filter(t=>roleOf(t)===r).length;
+  return { done: done.length, edit: by('edit'), dop: by('dop'), direction: by('direction'), other: by('other'), onTime, late,
+    noDue: done.length-onTime-late, corrOur: corr.filter(c=>c.side!=='client').length, corrClient: corr.filter(c=>c.side==='client').length,
+    projects: projIds.size };
+}
+function viewSummary(){
+  const m = ui.month || monthKey(new Date());
+  const [y, mo] = m.split('-').map(Number);
+  const label = new Date(y, mo-1, 1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  const shift = n => monthKey(new Date(y, mo-1+n, 1));
+  const team = monthStats(m);
+  const pct = (a,b) => b ? Math.round(a*100/b)+'%' : '—';
+  const stat = (lbl,val,icon,tone,sub) => `<div class="stat tone-${tone}"><div class="stat-ic">${ic(icon)}</div><div><div class="stat-val">${val}</div><div class="stat-label">${lbl}${sub?` <span class="muted">${sub}</span>`:''}</div></div></div>`;
+  const projs = db.projects.filter(p=>inMonth(projectDoneAt(p), m));
+  const group = key => { const g={}; projs.forEach(p=>{ const k=p[key]||'—'; g[k]=(g[k]||0)+1; }); return Object.entries(g).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])); };
+  const groupTable = (title, rows) => `<div class="card"><h3>${title}</h3>${rows.length ? `<table><tbody>${rows.map(([k,n])=>`<tr><td>${esc(k)}</td><td class="num"><b>${n}</b></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No projects completed this month.</div>'}</div>`;
+  const z = v => v ? `<b>${v}</b>` : '<span style="color:#cfd3de">0</span>';
+  const people = db.users.filter(u=>u.active || db.tasks.some(t=>t.assignee===u.id && inMonth(t.completedAt, m))).map(u=>({u, s:monthStats(m, u.id)}))
+    .sort((a,b)=>b.s.done-a.s.done || a.u.name.localeCompare(b.u.name));
+  const mine = monthStats(m, me.id);
+  return `<div class="page-head"><div><h1>Monthly summary</h1><div class="sub">Work completed in ${esc(label)}, for each person and the whole team.</div></div>
+    <div class="head-actions month-nav"><button class="btn" data-act="month" data-id="${shift(-1)}">${ic('back')}</button>
+      <input type="month" id="fmonth" value="${m}" max="${monthKey(new Date())}">
+      <button class="btn" data-act="month" data-id="${shift(1)}" ${m>=monthKey(new Date())?'disabled':''} style="transform:scaleX(-1)">${ic('back')}</button></div></div>
+  <div class="card"><h3>You in ${esc(label)}</h3><div class="mini-stats">
+    <div><b>${mine.done}</b><span>Tasks completed</span></div><div><b>${mine.onTime}</b><span>On time</span></div><div><b>${mine.late}</b><span>Late</span></div>
+    <div><b>${mine.projects}</b><span>Projects</span></div><div><b>${mine.corrOur+mine.corrClient}</b><span>Corrections</span></div></div></div>
+  <h2 class="section-title">Team</h2>
+  <div class="stats">
+    ${stat('Tasks completed', team.done, 'check', 'blue', `${team.edit} edit · ${team.dop} DOP · ${team.direction} direction`)}
+    ${stat('On time', team.onTime, 'clock', 'indigo', pct(team.onTime, team.onTime+team.late))}
+    ${stat('Late', team.late, 'clock', 'rose')}
+    ${stat('Projects completed', projs.length, 'film', 'violet')}
+    ${stat('Corrections', team.corrOur+team.corrClient, 'eye', 'slate', `${team.corrOur} our · ${team.corrClient} client`)}
+  </div>
+  <div class="card"><h3>By team member</h3><div class="table-wrap"><table>
+    <thead><tr><th>Member</th><th class="num">Completed</th><th class="num">Edit</th><th class="num">DOP</th><th class="num">Direction</th><th class="num">On time</th><th class="num">Late</th><th class="num">Projects</th><th class="num">Corr. (our)</th><th class="num">Corr. (client)</th></tr></thead>
+    <tbody>${people.map(({u,s})=>`<tr><td>${who(u.id)}</td><td class="num">${z(s.done)}</td><td class="num">${z(s.edit)}</td><td class="num">${z(s.dop)}</td><td class="num">${z(s.direction)}</td>
+      <td class="num">${z(s.onTime)}</td><td class="num">${s.late?`<b style="color:var(--danger)">${s.late}</b>`:z(0)}</td><td class="num">${z(s.projects)}</td><td class="num">${z(s.corrOur)}</td><td class="num">${z(s.corrClient)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="muted" style="margin-top:8px">Counted by the month a task was completed. On time = completed on or before its due date. Corrections are counted in the month they were asked for.</div></div>
+  <div class="grid two">${groupTable('Projects completed by client', group('client'))}${groupTable('Projects completed by type', group('type'))}</div>`;
 }
 
 /* ---------------- task ---------------- */
@@ -917,6 +1014,8 @@ function afterRender(page){
     $('#fq').addEventListener('input', upd); $('#fstatus').addEventListener('change', upd); $('#ftype').addEventListener('change', upd);
   }
   if (page==='board') $('#boardUser').addEventListener('change', e=>{ ui.boardUser=e.target.value; render(); });
+  if (page==='summary') $('#fmonth').addEventListener('change', e=>{ if (e.target.value) { ui.month=e.target.value; render(); } });
+  const cl = $('#chatList'); if (cl) cl.scrollTop = cl.scrollHeight;
 }
 
 /* ---------------- modal ---------------- */
@@ -1189,6 +1288,11 @@ async function act(a, id, el){
     case 'newTask': modalTask(null, id); break;
     case 'editTask': modalTask(id); break;
     case 'editLinks': modalLinks(id); break;
+    case 'month': ui.month = id; render(); break;
+    case 'deleteChat': {
+      if (!await confirmBox('Delete this message?', 'Delete', true)) return;
+      await run('deleteChat', { id }, 'Message deleted'); break;
+    }
     case 'deleteTask': {
       const t = taskById(id); if (!t) return;
       if (!await confirmBox(`Delete task “${t.title}”?\nThis cannot be undone.`, 'Delete task', true)) return;
@@ -1267,6 +1371,12 @@ async function onForm(kind, form){
     if (failed(r)) { toast(r); return; }
     render(); return;
   }
+  if (kind==='chat') {
+    const text = (fd.text||'').trim(); if (!text) return;
+    const r = await api('chat', { projectId: form.dataset.id, text });
+    if (failed(r)) { toast(r); return; }
+    render(); const ta = $('.chat-form textarea'); if (ta) ta.focus(); return;
+  }
   if (kind==='lists') {
     const lines = s => String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
     await run('saveSettings', Object.fromEntries(['types','sources','tools','clients','writers','aes','crew'].map(k=>[k, lines(fd[k])])), 'Lists saved'); return;
@@ -1299,6 +1409,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('keydown', e => {
   if (e.key==='Escape' && $('#modal-root').innerHTML) closeModal(true);
   if (e.key==='Enter' && (e.ctrlKey||e.metaKey) && e.target.matches('.cmt-form textarea')) e.target.form.requestSubmit();
+  if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.chat-form textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
 document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !isTyping()) render(); }, 200));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdates(); });
