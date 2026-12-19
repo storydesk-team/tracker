@@ -254,6 +254,31 @@
   .form-row{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
   .form-section{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--primary);margin:8px 0 12px;padding-top:14px;border-top:1px solid var(--border-2)}
   .form-section:first-child{border-top:0;padding-top:0;margin-top:0}
+  .form-section .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;margin-right:8px;letter-spacing:0}
+  .flabel{display:block;font-weight:500;font-size:13px;color:var(--text-2);margin-bottom:8px}
+  .fgroup{margin-bottom:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;margin:0;padding:8px 14px;border:1px solid #d9dce5;border-radius:999px;cursor:pointer;font-weight:500;font-size:13px;background:#fff;color:var(--text-2);transition:background .12s,border-color .12s,color .12s;user-select:none}
+  .chip:hover{background:#f8f9fc}
+  .chip input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+  .chip:has(input:checked){background:var(--primary);border-color:var(--primary);color:#fff}
+  .chip:has(input:focus-visible){box-shadow:0 0 0 4px var(--primary-ring)}
+  .add-new{margin-top:8px}
+  .team-box{background:#fafbfd;border:1px solid var(--border-2);border-radius:12px;padding:14px 14px 2px;margin-bottom:16px}
+  .stepper{display:inline-flex;align-items:center;border:1px solid #d9dce5;border-radius:var(--radius-sm);overflow:hidden;background:#fff}
+  .stepper button{border:0;background:#fff;width:36px;height:34px;font-size:18px;cursor:pointer;color:var(--text-2)}
+  .stepper button:hover{background:#f3f4f8}
+  .stepper span{min-width:34px;text-align:center;font-weight:600}
+  .vid-row{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;margin-bottom:10px}
+  .vid-row input,.vid-row select{margin:0}
+  .note{font-size:12.5px;color:var(--muted);margin:-4px 0 14px}
+  details.more{border:1px solid var(--border);border-radius:12px;margin:6px 0 14px}
+  details.more>summary{cursor:pointer;padding:12px 14px;font-weight:600;font-size:13.5px;color:var(--text-2);list-style:none;display:flex;justify-content:space-between;align-items:center}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::after{content:'+';font-size:18px;color:var(--muted)}
+  details.more[open]>summary::after{content:'–'}
+  details.more>summary small{font-weight:400;color:var(--faint);margin-left:6px}
+  details.more .more-body{padding:4px 14px 2px;border-top:1px solid var(--border-2)}
 
   /* Modal */
   .overlay{position:fixed;inset:0;background:rgba(13,18,34,.45);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;overflow:auto;z-index:50;animation:fade .15s ease}
@@ -287,7 +312,7 @@
     .side-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .side-foot .me-card{margin:0;flex:1}
     .content{padding:20px 16px}
-    .form-row,.checks{grid-template-columns:1fr}
+    .form-row,.checks,.vid-row{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -693,32 +718,37 @@ function projectRows(){
 
 function viewProject(id){
   const p = projectById(id); if (!p) return notFound('project');
-  const ts = tasksOf(p.id).sort((a,b)=>STATUSES.indexOf(a.status)-STATUSES.indexOf(b.status));
+  // Role tasks in team order (director, DOP, then each video), any other tasks after them.
+  const order = ['director','dop', ...(p.videos||[]).map(v=>'v:'+v.key)];
+  const rank = t => { const i = order.indexOf(t.slot); return i < 0 ? 100 + STATUSES.indexOf(t.status) : i; };
+  const ts = tasksOf(p.id).sort((a,b)=>rank(a)-rank(b));
   const c = projectCorrections(p);
   const links = (p.links||'').split('\n').map(s=>s.trim()).filter(Boolean);
-  const isShoot = /shoot|live/i.test(p.type||'') || p.footageSource==='Shoot';
+  const slotTask = slot => ts.find(t=>t.slot===slot);
+  const role = slot => { const t = slotTask(slot); return t ? who(t.assignee) : '—'; };
   const acts = db.activity.filter(a=>a.projectId===p.id).slice(0,15);
   return `${backBtn('#/projects')}
   <div class="page-head" style="margin-top:6px"><div><h1>${esc(p.name)}</h1><div class="sub">${esc(p.client||'No client')} · ${esc(p.type||'No type')} &nbsp;${projStatusPill(p.status)}</div></div>
     ${(isAdmin()||p.createdBy===me.id)?`<div class="head-actions"><button class="btn" data-act="editProject" data-id="${p.id}">Edit project</button>${isAdmin()?`<button class="btn danger" data-act="deleteProject" data-id="${p.id}">Delete</button>`:''}</div>`:''}</div>
   <div class="grid side-r">
     <div>
-      <div class="card"><div class="card-head"><h3>Tasks</h3>
-        ${isAdmin()?`<button class="btn sm primary" data-act="newTask" data-id="${p.id}">${ic('plus')}Add task</button>`:''}</div>
+      <div class="card"><div class="card-head"><h3>Team &amp; tasks</h3></div>
         <div class="table-wrap"><table><thead><tr><th>Task</th><th>Assignee</th><th>Priority</th><th>Due</th><th>Status</th><th class="num">Corr.</th><th></th></tr></thead><tbody>
         ${ts.length ? ts.map(t=>`<tr class="click" data-act="go" data-id="#/task/${t.id}">
           <td><b>${esc(t.title)}</b>${pendingTransfer(t.id)?' <span class="tag-transfer">Transfer pending</span>':''}</td>
           <td>${who(t.assignee)}</td><td>${prioPill(t.priority)}</td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td>
           <td class="num">${(t.corrOur||0)+(t.corrClient||0)}</td>
           <td>${!t.assignee && t.status!=='Completed' ? `<button class="btn sm primary" data-act="claim" data-id="${t.id}">Take this</button>`:''}</td></tr>`).join('')
-          : `<tr><td colspan="7" class="empty">No tasks yet.${isAdmin()?' Add tasks so the team can start.':''}</td></tr>`}
+          : `<tr><td colspan="7" class="empty">No tasks yet. Edit the project to set up the team.</td></tr>`}
         </tbody></table></div></div>
       <div class="card"><h3>Project details</h3><div class="info-grid">
-        ${fieldBox('Client', esc(p.client))}${fieldBox('AE / Client servicing', esc(p.ae))}${fieldBox('Writer', esc(p.writer))}
-        ${fieldBox('Collaborator', esc(p.collaborator))}${fieldBox('Project type', esc(p.type))}${fieldBox('Footage source', esc(p.footageSource))}
-        ${isShoot ? fieldBox('DOP', esc(p.dop)) + fieldBox('Shoot / footage status', esc(p.shootStatus)) : ''}
-        ${fieldBox('Tools used', esc((p.tools||[]).join(', ')))}${fieldBox('AI credits', esc(p.aiCredits))}
-        ${fieldBox('Deadline', fmtDate(p.deadline))}${fieldBox('Publish date', fmtDate(p.publishDate))}
+        ${fieldBox('Client', esc(p.client))}${fieldBox('Writer', esc(p.writer))}${fieldBox('AE', esc(p.ae))}
+        ${fieldBox('Project type', esc(p.type))}${fieldBox('Deadline', fmtDate(p.deadline))}${fieldBox(videoWord(p.type)+'s', (p.videos||[]).length || '—')}
+        ${isAIType(p.type) ? '' : fieldBox('Shoot', p.shoot ? 'Yes' : 'No')}
+        ${p.shoot ? fieldBox('Director', role('director')) + fieldBox('DOP', role('dop')) + fieldBox('Shoot date', fmtDate(p.shootDate))
+          + fieldBox('Camera', esc(p.camera)) + fieldBox('Lenses', esc(p.lenses)) + fieldBox('Crew', esc((p.crew||[]).join(', '))) : ''}
+        ${fieldBox('Footage source', esc(p.footageSource))}${fieldBox('Tools used', esc((p.tools||[]).join(', ')))}
+        ${isAIType(p.type) ? fieldBox('AI credits', esc(p.aiCredits)) : ''}
         ${fieldBox('Script', linkHtml(p.scriptLink,'Open script'))}${fieldBox('Storyboard', linkHtml(p.storyboardLink,'Open storyboard'))}
       </div></div>
       <div class="card"><h3>Notes</h3><div class="cmt-text">${esc(p.notes) || '<span class="muted">No notes.</span>'}</div></div>
@@ -752,6 +782,7 @@ function taskActionButtons(t){
   if (isAdmin() && t.status==='Completed') b.push(`<button class="btn" data-act="reopen" data-id="${t.id}">Reopen</button>`);
   if (isAdmin()) { b.push(`<button class="btn" data-act="editTask" data-id="${t.id}">Edit / assign</button>`); b.push(`<button class="btn danger" data-act="deleteTask" data-id="${t.id}">Delete</button>`); }
   else if (mine) b.push(`<button class="btn" data-act="editLinks" data-id="${t.id}">Update links</button>`);
+  if ((mine || isAdmin()) && t.status!=='Backlog' && t.status!=='Assigned') b.push(`<button class="btn" data-act="roleDetails" data-id="${t.id}">${t.slot==='dop'?'Camera &amp; lenses':t.slot==='director'?'Shoot date &amp; crew':'Footage &amp; tools'}</button>`);
   return b.join('');
 }
 function viewTask(id){
@@ -862,9 +893,9 @@ function viewSettings(){
   return `<div class="page-head"><div><h1>Settings</h1><div class="sub">Lists used in project forms, and where the data lives.</div></div></div>
   <div class="grid two">
     <form class="card" data-form="lists"><h3>Dropdown lists</h3>
-      <label>Project types <span class="hint">(one per line)</span><textarea name="types" rows="6">${esc(s.types.join('\n'))}</textarea></label>
-      <label>Footage sources <span class="hint">(one per line)</span><textarea name="sources" rows="6">${esc(s.sources.join('\n'))}</textarea></label>
-      <label>Tools <span class="hint">(one per line)</span><textarea name="tools" rows="6">${esc(s.tools.join('\n'))}</textarea></label>
+      <p class="muted" style="margin-top:0">One per line. Dropdowns show them A–Z. Names added with “+ Add new” in a project appear here too.</p>
+      ${[['clients','Clients'],['writers','Writers'],['aes','AEs'],['crew','Shoot crew roles'],['types','Project types'],['sources','Footage sources'],['tools','Tools']].map(([k,l])=>
+        `<label>${l}<textarea name="${k}" rows="5">${esc(sortAZ(s[k]||[]).join('\n'))}</textarea></label>`).join('')}
       <button class="btn primary">Save lists</button></form>
     <div class="card"><h3>Data</h3>
       <p style="margin-top:0">All data is stored in a Google Sheet owned by the person who set up the tracker. Google keeps its version history, so older versions can be restored from the Sheet (File → Version history).</p>
@@ -910,32 +941,142 @@ function showCredentials(title, u, pw){
 const failed = r => typeof r === 'string';
 
 /* ---------------- forms ---------------- */
-function projectForm(p={}){
+const sortAZ = list => list.slice().sort((a,b)=>a.localeCompare(b, undefined, {sensitivity:'base'}));
+const isAIType = t => /\bAI\b/i.test(t||'');
+// Dropdown (A–Z) with a "+ Add new" option that reveals a text box.
+function pickList(name, label, list, sel){
+  const known = !sel || list.some(v=>v===sel);
+  const opts = sortAZ(list).map(v=>`<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
+  return `<label>${label}<select name="${name}__sel" data-addnew="${name}"><option value="">— Select —</option>${opts}${!known?`<option selected>${esc(sel)}</option>`:''}<option value="__new">+ Add new…</option></select>
+    <input class="add-new" name="${name}__new" placeholder="Type the new name" style="display:none"></label>`;
+}
+function chips(name, list, sel, type='radio'){
+  const has = v => Array.isArray(sel) ? sel.includes(v) : v===sel;
+  return `<div class="chips">${list.map(v=>`<label class="chip"><input type="${type}" name="${name}" value="${esc(v)}" ${has(v)?'checked':''}>${esc(v)}</label>`).join('')}</div>`;
+}
+function personSelect(name, sel){
+  const list = db.users.filter(u=>u.active || u.id===sel).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<select name="${name}"><option value="">Open – anyone can take it</option>${list.map(u=>`<option value="${esc(u.id)}" ${u.id===sel?'selected':''}>${esc(u.name)}${u.active?'':' (inactive)'}</option>`).join('')}</select>`;
+}
+const videoWord = type => /poster/i.test(type||'') ? 'Poster' : /reel|film/i.test(type||'') ? 'Reel' : 'Video';
+
+function projectForm(p={}, team){
   const s = db.settings;
-  return `<div class="form-section">Basics</div>
-  <label>Project name *<input name="name" required value="${esc(p.name)}"></label>
-  <div class="form-row"><label>Client<input name="client" value="${esc(p.client)}"></label><label>AE / Client servicing<input name="ae" value="${esc(p.ae)}"></label></div>
-  <div class="form-row"><label>Writer<input name="writer" value="${esc(p.writer)}"></label><label>Collaborator<input name="collaborator" value="${esc(p.collaborator)}"></label></div>
-  <div class="form-row"><label>Project type<select name="type">${options(s.types, p.type, '— Select —')}</select></label><label>Project status<select name="status">${options(PROJECT_STATUSES, p.status||'Planning')}</select></label></div>
-  <div class="form-row"><label>Deadline<input type="date" name="deadline" value="${esc(p.deadline)}"></label><label>Publish date<input type="date" name="publishDate" value="${esc(p.publishDate)}"></label></div>
-  <div class="form-section">Production</div>
-  <div class="form-row"><label>Footage source<select name="footageSource">${options(s.sources, p.footageSource, '— Select —')}</select></label><label>AI credits<input name="aiCredits" value="${esc(p.aiCredits)}" placeholder="e.g. 1200 credits"></label></div>
-  <div class="form-row"><label>DOP <span class="hint">(shoot projects)</span><input name="dop" value="${esc(p.dop)}"></label><label>Shoot / footage status<select name="shootStatus">${options(SHOOT_STATUSES, p.shootStatus||'Not applicable')}</select></label></div>
-  <label>Tools used<div class="checks">${s.tools.map(t=>`<label><input type="checkbox" name="tools" value="${esc(t)}" ${(p.tools||[]).includes(t)?'checked':''}>${esc(t)}</label>`).join('')}</div></label>
-  <div class="form-section">Script, links &amp; notes</div>
-  <div class="form-row"><label>Script link<input name="scriptLink" value="${esc(p.scriptLink)}" placeholder="Google Doc / Drive link"></label><label>Storyboard link<input name="storyboardLink" value="${esc(p.storyboardLink)}"></label></div>
-  <label>Other links <span class="hint">(one per line – footage folder, references…)</span><textarea name="links">${esc(p.links)}</textarea></label>
-  <label>Notes<textarea name="notes">${esc(p.notes)}</textarea></label>`;
+  return `<div class="form-section"><span class="n">1</span>Project</div>
+  <label>Project name *<input name="name" required value="${esc(p.name)}" placeholder="e.g. Onam campaign reels"></label>
+  <div class="form-row">${pickList('client','Client',s.clients,p.client)}${pickList('writer','Writer',s.writers,p.writer)}</div>
+  <div class="form-row">${pickList('ae','AE',s.aes,p.ae)}${p.id?`<label>Project status<select name="status">${options(PROJECT_STATUSES, p.status||'Planning')}</select></label>`:'<div></div>'}</div>
+
+  <div class="form-section"><span class="n">2</span>Type &amp; team</div>
+  <div class="fgroup"><span class="flabel">Project type *</span>${chips('type', s.types, p.type)}</div>
+  <div id="teamArea">${teamSection(p.type, team)}</div>
+
+  <div class="form-section"><span class="n">3</span>Deadline</div>
+  <div class="form-row"><label>Deadline *<input type="date" name="deadline" required value="${esc(p.deadline)}"></label><div></div></div>
+
+  <details class="more" ${p.id && (p.scriptLink||p.storyboardLink||p.links||p.notes||p.footageSource||(p.tools||[]).length)?'open':''}>
+    <summary><span>More details <small>script, storyboard, links, notes, footage, tools – optional</small></span></summary>
+    <div class="more-body">
+      <div class="form-row"><label>Script link<input name="scriptLink" value="${esc(p.scriptLink)}" placeholder="Google Doc / Drive link"></label><label>Storyboard link<input name="storyboardLink" value="${esc(p.storyboardLink)}" placeholder="Drive link"></label></div>
+      <label>Other links <span class="hint">(one per line)</span><textarea name="links" rows="2">${esc(p.links)}</textarea></label>
+      <label>Notes<textarea name="notes" rows="3">${esc(p.notes)}</textarea></label>
+      ${productionFields(p, p.type)}
+    </div>
+  </details>`;
+}
+// Footage source, AI credits (AI projects only) and tools – filled by the creator or by the editor when they start.
+function productionFields(p, type){
+  const s = db.settings;
+  return `<div class="fgroup"><span class="flabel">Footage source</span>${chips('footageSource', s.sources, p.footageSource)}</div>
+    <div class="ai-only" style="${isAIType(type)?'':'display:none'}"><label>AI credits used<input name="aiCredits" value="${esc(p.aiCredits)}" placeholder="e.g. 1200 credits"></label></div>
+    <div class="fgroup"><span class="flabel">Tools used</span>${chips('tools', s.tools, p.tools||[], 'checkbox')}</div>`;
+}
+// team = { shoot, director, dop, videos:[{key,name,editor}] }
+function teamSection(type, team){
+  if (!type) return `<p class="note">Choose the project type to set up the team.</p>`;
+  const ai = isAIType(type), w = videoWord(type), vids = team.videos;
+  return `${ai ? `<p class="note">AI project – no shoot or DOP needed.</p>` :
+    `<div class="fgroup"><span class="flabel">Is there a shoot?</span>${chips('shoot', ['Yes','No'], team.shoot?'Yes':'No')}</div>`}
+  ${!ai && team.shoot ? `<div class="team-box"><div class="form-row"><label>Director${personSelect('director', team.director)}</label><label>DOP${personSelect('dop', team.dop)}</label></div></div>` : ''}
+  <div class="fgroup"><span class="flabel">How many ${w.toLowerCase()}s?</span>
+    <div class="stepper"><button type="button" data-vid="-1" aria-label="Fewer">−</button><span id="vidCount">${vids.length}</span><button type="button" data-vid="1" aria-label="More">+</button></div></div>
+  <div class="team-box">
+    ${vids.length===1 ? `<label>Editor${personSelect('editor_0', vids[0].editor)}</label>` :
+      `<div class="vid-row"><span class="flabel" style="margin:0">${w}</span><span class="flabel" style="margin:0">Editor</span></div>` +
+      vids.map((v,i)=>`<div class="vid-row"><input name="vname_${i}" value="${esc(v.name)}" placeholder="${w} ${i+1}">${personSelect('editor_'+i, v.editor)}</div>`).join('')}
+  </div>
+  <p class="note">Each person gets their own task automatically. Leave someone as “Open” and anyone on the team can take it.</p>`;
+}
+function readTeam(form, team){
+  const fd = new FormData(form), g = k => fd.get(k);
+  if (fd.has('shoot')) team.shoot = g('shoot')==='Yes';
+  if (fd.has('director')) team.director = g('director') || '';
+  if (fd.has('dop')) team.dop = g('dop') || '';
+  team.videos.forEach((v,i)=>{ if (fd.has('editor_'+i)) v.editor = g('editor_'+i) || ''; if (fd.has('vname_'+i)) v.name = g('vname_'+i); });
+  return team;
 }
 function modalProject(id){
   const p = id ? projectById(id) : null;
-  openModal(p?'Edit project':'New project', projectForm(p||{}), p?'Save changes':'Create project', async (fd, form) => {
-    const data = Object.assign({}, fd, { tools: new FormData(form).getAll('tools') });
-    const r = await api('saveProject', { id: p ? p.id : null, data });
+  const slotUser = slot => { const t = p && db.tasks.find(x=>x.projectId===p.id && x.slot===slot); return t ? (t.assignee||'') : ''; };
+  const team = {
+    shoot: p ? !!p.shoot : false, director: slotUser('director'), dop: slotUser('dop'),
+    videos: p && (p.videos||[]).length ? p.videos.map(v=>({ key:v.key, name:v.name, editor: slotUser('v:'+v.key) })) : [{ key:'v1', name:'', editor: p ? slotUser('v:v1') : '' }]
+  };
+  let type = p ? p.type : '';
+  openModal(p?'Edit project':'New project', projectForm(p||{}, team), p?'Save changes':'Create project', async (fd, form) => {
+    readTeam(form, team);
+    const pick = k => fd[k+'__sel']==='__new' ? (fd[k+'__new']||'').trim() : (fd[k+'__sel']||'');
+    const data = { name: fd.name, client: pick('client'), writer: pick('writer'), ae: pick('ae'), type: fd.type||'', shoot: team.shoot,
+      status: fd.status, deadline: fd.deadline, scriptLink: fd.scriptLink, storyboardLink: fd.storyboardLink, links: fd.links, notes: fd.notes,
+      footageSource: fd.footageSource||'', aiCredits: fd.aiCredits||'', tools: new FormData(form).getAll('tools') };
+    if (!data.type) return 'Choose the project type.';
+    const w = videoWord(data.type);
+    const payload = { director: team.director, dop: team.dop, videos: team.videos.map((v,i)=>({ key:v.key, name: (v.name||'').trim() || `${w} ${i+1}`, editor: v.editor })) };
+    const r = await api('saveProject', { id: p ? p.id : null, data, team: payload });
     if (failed(r)) return r;
-    if (!p && r.extra.id) { closeModal(); go('#/project/' + r.extra.id); toast('Project created – now add tasks'); }
+    if (!p && r.extra.id) { closeModal(); go('#/project/' + r.extra.id); toast('Project created – tasks are ready for the team'); }
     else { render(); toast('Project saved'); }
   }, { wide:true });
+  const form = $('#modal-root form');
+  const redrawTeam = () => { $('#teamArea', form).innerHTML = teamSection(type, team); };
+  form.addEventListener('change', e => {
+    const n = e.target.name;
+    if (e.target.dataset.addnew) { const box = form.querySelector(`[name="${e.target.dataset.addnew}__new"]`); box.style.display = e.target.value==='__new' ? '' : 'none'; if (e.target.value==='__new') box.focus(); }
+    if (n==='type') { readTeam(form, team); type = e.target.value; redrawTeam(); form.querySelectorAll('.ai-only').forEach(el=>el.style.display = isAIType(type)?'':'none'); }
+    if (n==='shoot') { readTeam(form, team); redrawTeam(); }
+  });
+  form.addEventListener('click', e => {
+    const b = e.target.closest('[data-vid]'); if (!b) return;
+    readTeam(form, team);
+    if (b.dataset.vid==='1' && team.videos.length < 20) {
+      const used = new Set(team.videos.map(v=>v.key)); let k = team.videos.length + 1; while (used.has('v'+k)) k++;
+      team.videos.push({ key:'v'+k, name:'', editor:'' });
+    }
+    if (b.dataset.vid==='-1' && team.videos.length > 1) team.videos.pop();
+    redrawTeam();
+  });
+}
+// What each role fills in when they start (and can update later):
+// editors – footage source, AI credits, tools; DOP – camera, lenses; Director – shoot date, crew.
+function roleFields(t, p){
+  if (t.slot==='dop') return `<label>Camera<input name="camera" value="${esc(p.camera)}" placeholder="e.g. Sony FX6"></label>
+    <label>Lenses<input name="lenses" value="${esc(p.lenses)}" placeholder="e.g. 24-70mm, 50mm prime"></label>`;
+  if (t.slot==='director') return `<div class="form-row"><label>Shoot date<input type="date" name="shootDate" value="${esc(p.shootDate)}"></label><div></div></div>
+    <div class="fgroup"><span class="flabel">Crew needed <span class="hint">(pick only the ones this shoot needs)</span></span>${chips('crew', sortAZ(db.settings.crew||[]), p.crew||[], 'checkbox')}</div>`;
+  return productionFields(p, p.type);
+}
+function roleDetails(fd, form){
+  const all = new FormData(form);
+  return { footageSource: fd.footageSource||'', aiCredits: fd.aiCredits||'', tools: all.getAll('tools'),
+    camera: fd.camera||'', lenses: fd.lenses||'', shootDate: fd.shootDate||'', crew: all.getAll('crew') };
+}
+function modalStart(t, update){
+  const p = projectById(t.projectId);
+  openModal(update ? 'Update details' : 'Start work', `<p class="muted" style="margin-top:0">${update ? '' : `Before you start “${esc(t.title)}”, fill in these details for <b>${esc(p.name)}</b>. `}You can change them later.</p>
+    ${roleFields(t, p)}`, update ? 'Save' : 'Start work', async (fd, form) => {
+    const r = await api(update ? 'roleDetails' : 'start', { id: t.id, details: roleDetails(fd, form) });
+    if (failed(r)) return r; render(); toast(update ? 'Details saved' : 'Work started');
+  });
 }
 function userOptions(sel){
   const list = db.users.filter(u=>u.active || u.id===sel);
@@ -1043,7 +1184,13 @@ async function act(a, id, el){
       break;
     }
     case 'claim': await run('claim', { id }, 'The task is yours'); break;
-    case 'start': await run('start', { id }); break;
+    case 'roleDetails': modalStart(taskById(id), true); break;
+    case 'start': {
+      const t = taskById(id), p = t && projectById(t.projectId);
+      if (t && p && t.status==='Assigned') modalStart(t);
+      else await run('start', { id });
+      break;
+    }
     case 'submit': {
       const t = taskById(id);
       if (t && !t.draftLink && !await confirmBox('There is no draft link on this task yet. Submit it for review anyway?', 'Submit anyway')) return;
@@ -1108,7 +1255,7 @@ async function onForm(kind, form){
   }
   if (kind==='lists') {
     const lines = s => String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
-    await run('saveSettings', { types: lines(fd.types), sources: lines(fd.sources), tools: lines(fd.tools) }, 'Lists saved'); return;
+    await run('saveSettings', Object.fromEntries(['types','sources','tools','clients','writers','aes','crew'].map(k=>[k, lines(fd[k])])), 'Lists saved'); return;
   }
   if (kind==='modal' && modalHandler) {
     const btn = form.querySelector('.modal-foot .btn:last-child'); if (btn) btn.disabled = true;
