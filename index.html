@@ -131,9 +131,14 @@
   .card.flush .table-wrap{padding:0 8px}
   .grid{display:grid;gap:20px}
   .grid.two{grid-template-columns:1fr 1fr}
+  .grid>*{min-width:0}   /* let wide tables scroll inside their card instead of stretching the page */
   .grid.side-r{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .stats.compact .stat{flex-direction:row;align-items:center;gap:12px;padding:13px 14px}
+  .stats.compact .stat-ic{width:34px;height:34px}
+  .stats.compact .stat-val{font-size:22px}
+  .stats.compact .stat-label{font-size:12px}
   .stat{position:relative;background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:18px 18px 16px;color:var(--text);display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow-sm);transition:box-shadow .2s,transform .2s,border-color .2s}
   .stat:hover{box-shadow:var(--shadow-md);transform:translateY(-2px);border-color:#d9dcf5;color:var(--text)}
   .stat-ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--tone-bg,#eef0ff);color:var(--tone,#5046e5)}
@@ -167,8 +172,6 @@
   .st-backlog,.ps-planning,.pr-low{--c:#64748b;--b:#f4f6f9}
   .st-assigned{--c:#2563eb;--b:#eff5ff}
   .st-in-progress,.ps-in-production,.pr-medium{--c:#c2610c;--b:#fff7ed}
-  .st-internal-review,.ps-in-review{--c:#7c3aed;--b:#f5f3ff}
-  .st-client-review{--c:#0d9488;--b:#effcf9}
   .st-corrections,.ps-on-hold,.pr-high{--c:#e11d48;--b:#fff1f3}
   .st-completed,.ps-completed{--c:#16a34a;--b:#effdf4}
   .due{font-size:12.5px;color:var(--muted);white-space:nowrap;font-weight:500}
@@ -249,6 +252,19 @@
   .wp-row{display:flex;gap:8px;align-items:center}
   .wp-row code{flex:1;min-width:0;background:#f3f5fa;border:1px solid var(--border-2);border-radius:8px;padding:7px 10px;font-size:12.5px;word-break:break-all;color:var(--text)}
   .wp-small{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--muted);margin-top:3px;word-break:break-all}
+  .ab-sep{width:1px;align-self:stretch;background:var(--border);margin:0 4px}
+  .step-hint{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin:-6px 0 18px}
+  .step-hint svg{width:15px;height:15px;flex-shrink:0}
+  .work-list{display:flex;flex-direction:column}
+  .work-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 4px;border-bottom:1px solid var(--border-2);cursor:pointer}
+  .work-row:last-child{border-bottom:0}
+  .work-row:hover{background:#f8f8ff}
+  .wr-main b{display:block;font-weight:600;color:var(--text)}
+  .wr-main small{color:var(--muted);font-size:12px}
+  .wr-meta{display:flex;align-items:center;gap:10px}
+  .wr-act{min-width:96px;text-align:right}
+  .btn.ok svg,.btn.sm svg{width:14px;height:14px}
+  @media (max-width:700px){ .work-row{grid-template-columns:1fr auto} .wr-meta{grid-column:1/-1;order:3} }
   .cmt-form{display:flex;gap:10px;align-items:flex-end}
   .cmt-form textarea{min-height:46px}
 
@@ -386,9 +402,10 @@
    saves it in the Google Sheet and returns the fresh data.
    ============================================================ */
 
-const STATUSES = ['Backlog','Assigned','In Progress','Internal Review','Client Review','Corrections','Completed'];
+const STATUSES = ['Backlog','Assigned','In Progress','Corrections','Completed'];
+const STATUS_LABEL = { 'Backlog':'Open', 'Assigned':'To do' };   // friendlier names on screen
 const PRIORITIES = ['High','Medium','Low'];
-const PROJECT_STATUSES = ['Planning','In Production','In Review','On Hold','Completed'];
+const PROJECT_STATUSES = ['Planning','In Production','On Hold','Completed'];
 const SHOOT_STATUSES = ['Not applicable','Shoot scheduled','Shoot done','Footage received'];
 // Web app URL of the Apps Script deployment (ends in /exec). Only needed for a copy hosted
 // outside Google, e.g. on GitHub Pages. Leave empty when the page is served by Apps Script.
@@ -530,7 +547,7 @@ const ICONS = {
   bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
 };
 const ic = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]||''}</svg>`;
-const STATUS_COLORS = {'Backlog':'#94a3b8','Assigned':'#3b82f6','In Progress':'#f59e0b','Internal Review':'#8b5cf6','Client Review':'#14b8a6','Corrections':'#f43f5e','Completed':'#22c55e'};
+const STATUS_COLORS = {'Backlog':'#94a3b8','Assigned':'#3b82f6','In Progress':'#f59e0b','Corrections':'#f43f5e','Completed':'#22c55e'};
 
 /* ---------------- helpers ---------------- */
 const $ = (s, r=document) => r.querySelector(s);
@@ -562,7 +579,7 @@ function avatar(id, size=''){
   return `<span class="av ${size}" style="background:${color(u.id)}" title="${esc(u.name)}">${esc(ini)}</span>`;
 }
 const who = id => `<span class="who">${avatar(id,'sm')}<span>${esc(userName(id))}</span></span>`;
-const statusPill = s => `<span class="pill st-${slug(s)}">${esc(s)}</span>`;
+const statusPill = s => `<span class="pill st-${slug(s)}">${esc(STATUS_LABEL[s]||s)}</span>`;
 const projStatusPill = s => `<span class="pill ps-${slug(s)}">${esc(s)}</span>`;
 const prioPill = p => `<span class="pill pr-${slug(p)}">${esc(p)}</span>`;
 function dueTag(t){
@@ -639,14 +656,13 @@ function shell(page, html){
   if (page==='task') page = 'board';
   const myCount = db.transfers.filter(x=>x.status==='pending' && x.to===me.id).length
                 + db.tasks.filter(t=>t.assignee===me.id && t.status==='Corrections').length;
-  const reviewCount = isAdmin() ? db.tasks.filter(t=>t.status==='Internal Review').length : 0;
   const link = (p, href, icon, label, badge) => `<a href="${href}" class="${page===p?'active':''}">${ic(icon)}<span class="lbl">${label}</span>${badge?`<span class="badge">${badge}</span>`:''}</a>`;
   return `<div class="shell">
     <aside class="side">
       <div class="brand"><div class="logo-mark">SD</div><div>StoryDesk<small>Job Tracker</small></div>${(()=>{ const n=db.notifs.filter(x=>!x.read).length; return `<button class="bell ${ui.notifOpen?'open':''}" data-act="toggleNotifs" title="Notifications">${ic('bell')}${n?`<span class="dot">${n>99?'99+':n}</span>`:''}</button>`; })()}</div>
       <nav>
         <div class="nav-label">Workspace</div>
-        ${link('dashboard','#/','dashboard','Dashboard', reviewCount)}
+        ${link('dashboard','#/','dashboard','Dashboard')}
         ${link('projects','#/projects','folder','Projects')}
         ${link('board','#/board','board','Task Board')}
         ${link('my','#/my','check','My Tasks', myCount)}
@@ -681,7 +697,7 @@ function loginShell(formHtml){
         <ul>
           <li><span>${ic('inbox')}</span>Assign work, or pick up open tasks yourself</li>
           <li><span>${ic('swap')}</span>Hand over a task, and it moves when they accept</li>
-          <li><span>${ic('eye')}</span>Internal &amp; client reviews with correction counts</li>
+          <li><span>${ic('check')}</span>Mark work complete, reopen it when corrections come in</li>
         </ul>
       </div>
       <div class="foot">StoryDesk · Video team job tracker</div>
@@ -714,9 +730,10 @@ function viewForceChange(){
 function viewDashboard(){
   const open = db.tasks.filter(t=>t.status!=='Completed');
   const overdue = open.filter(isOverdue);
-  const review = open.filter(t=>t.status==='Internal Review'||t.status==='Client Review');
+  const corr = open.filter(t=>t.status==='Corrections');
   const backlog = open.filter(t=>!t.assignee);
   const activeProjects = db.projects.filter(p=>p.status!=='Completed');
+  const doneMonth = db.tasks.filter(t=>t.status==='Completed' && inMonth(t.completedAt, monthKey(new Date()))).length;
   const stat = (label,val,href,icon,tone,alert) => `<a class="stat tone-${tone} ${alert?'alert':''}" href="${href}"><div class="stat-ic">${ic(icon)}</div><div><div class="stat-val">${val}</div><div class="stat-label">${label}</div></div></a>`;
 
   const items = [];
@@ -725,46 +742,37 @@ function viewDashboard(){
     items.push(`<div class="attn"><div class="txt"><b>${esc(userName(x.from))}</b> wants to hand over <a href="#/task/${t.id}">${esc(t.title)}</a> to you<small>${esc(x.reason||'No reason given')}</small></div>
       <div class="acts"><button class="btn sm ok" data-act="trAccept" data-id="${x.id}">Accept</button><button class="btn sm" data-act="trDecline" data-id="${x.id}">Decline</button></div></div>`);
   });
-  db.tasks.filter(t=>t.assignee===me.id && t.status==='Corrections').forEach(t=>{
-    items.push(`<div class="attn"><div class="txt">Corrections requested on <a href="#/task/${t.id}">${esc(t.title)}</a><small>${t.correctionSide==='client'?'Client side':'Our side'}</small></div><div class="acts"><a class="btn sm" href="#/task/${t.id}">Open</a></div></div>`);
-  });
-  if (isAdmin()) {
-    db.tasks.filter(t=>t.status==='Internal Review').forEach(t=>{
-      items.push(`<div class="attn"><div class="txt"><a href="#/task/${t.id}">${esc(t.title)}</a> is waiting for internal review<small>${esc(userName(t.assignee))} · ${esc(projectById(t.projectId)?.name||'')}</small></div><div class="acts"><a class="btn sm primary" href="#/task/${t.id}">Review</a></div></div>`);
-    });
-    db.tasks.filter(t=>t.status==='Client Review').forEach(t=>{
-      items.push(`<div class="attn"><div class="txt"><a href="#/task/${t.id}">${esc(t.title)}</a> is with the client<small>Record the client's feedback when it comes in</small></div><div class="acts"><a class="btn sm" href="#/task/${t.id}">Open</a></div></div>`);
-    });
-  }
-  open.filter(t=>t.assignee===me.id && isOverdue(t)).forEach(t=>{
-    items.push(`<div class="attn"><div class="txt"><a href="#/task/${t.id}">${esc(t.title)}</a> is overdue<small>Was due ${fmtDate(t.dueDate)}</small></div><div class="acts"><a class="btn sm" href="#/task/${t.id}">Open</a></div></div>`);
-  });
 
+  // My work: corrections first, then by due date, each with its next step as one button.
+  const rank = t => t.status==='Corrections' ? 0 : t.status==='In Progress' ? 1 : 2;
+  const myWork = open.filter(t=>t.assignee===me.id).sort((a,b)=>rank(a)-rank(b) || (a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
+
+  const z = v => v ? `<b>${v}</b>` : '<span style="color:#cfd3de">0</span>';
   const wl = activeUsers().map(u=>{
     const ts = db.tasks.filter(t=>t.assignee===u.id);
     const n = s => ts.filter(t=>t.status===s).length;
-    const z = v => v ? `<b>${v}</b>` : '<span style="color:#cfd3de">0</span>';
     const od = ts.filter(isOverdue).length;
-    return `<tr><td>${who(u.id)}</td><td class="num">${z(n('Assigned'))}</td><td class="num">${z(n('In Progress'))}</td>
-      <td class="num">${z(n('Internal Review')+n('Client Review'))}</td><td class="num">${z(n('Corrections'))}</td>
+    return `<tr><td>${who(u.id)}</td><td class="num">${z(n('Assigned'))}</td><td class="num">${z(n('In Progress'))}</td><td class="num">${z(n('Corrections'))}</td>
       <td class="num">${od?`<b style="color:var(--danger)">${od}</b>`:z(0)}</td><td class="num">${z(n('Completed'))}</td></tr>`;
   }).join('');
 
   const upcoming = open.filter(t=>t.dueDate && daysUntil(t.dueDate) <= 7).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).slice(0,10);
-  return `<div class="page-head"><div><h1>Hi ${esc(me.name)}</h1><div class="sub">Here is where the team's work stands today.</div></div>
+  return `<div class="page-head"><div><h1>Hi ${esc(me.name)}</h1><div class="sub">${myWork.length ? `You have ${myWork.length} task${myWork.length===1?'':'s'} on your list.` : 'Your list is clear.'}</div></div>
     <div class="head-actions"><button class="btn primary" data-act="newProject">${ic('plus')}New project</button></div></div>
-  <div class="stats">
-    ${stat('Active projects', activeProjects.length, '#/projects', 'film', 'indigo')}
-    ${stat('Open tasks', open.length, '#/board', 'list', 'blue')}
-    ${stat('Unassigned, open to take', backlog.length, '#/my', 'inbox', 'slate')}
-    ${stat('Waiting for review', review.length, '#/board', 'eye', 'violet')}
-    ${stat('Overdue', overdue.length, '#/board', 'clock', 'rose', overdue.length>0)}
-  </div>
   <div class="grid side-r">
     <div>
-      <div class="card"><h3>Needs your attention</h3>${items.length?items.join(''):'<div class="empty">Nothing waiting for you right now.</div>'}</div>
-      <div class="card"><h3>Workload by team member</h3><div class="table-wrap"><table>
-        <thead><tr><th>Member</th><th class="num">Assigned</th><th class="num">In progress</th><th class="num">In review</th><th class="num">Corrections</th><th class="num">Overdue</th><th class="num">Done</th></tr></thead>
+      ${items.length ? `<div class="card"><h3>Needs your answer</h3>${items.join('')}</div>` : ''}
+      <div class="card"><div class="card-head"><h3>My work</h3><a class="btn sm ghost" href="#/my">See all</a></div>
+        ${myWork.length ? `<div class="work-list">${myWork.map(workRow).join('')}</div>` : `<div class="empty">Nothing on your list.${backlog.length?` <a href="#/my">${backlog.length} open task${backlog.length===1?'':'s'}</a> can be taken.`:''}</div>`}</div>
+  <div class="stats compact">
+        ${stat('Active projects', activeProjects.length, '#/projects', 'film', 'indigo')}
+        ${stat('Open tasks', open.length, '#/board', 'list', 'blue')}
+        ${stat('Being corrected', corr.length, '#/board', 'eye', 'violet')}
+        ${stat('Overdue', overdue.length, '#/board', 'clock', 'rose', overdue.length>0)}
+        ${stat('Completed this month', doneMonth, '#/summary', 'check', 'slate')}
+      </div>
+      <div class="card"><h3>Who is working on what</h3><div class="table-wrap"><table>
+        <thead><tr><th>Member</th><th class="num">To do</th><th class="num">In progress</th><th class="num">Corrections</th><th class="num">Overdue</th><th class="num">Done</th></tr></thead>
         <tbody>${wl}</tbody></table></div></div>
     </div>
     <div>
@@ -772,6 +780,22 @@ function viewDashboard(){
       <div class="card"><h3>Recent activity</h3>${feedHtml(db.activity.slice(0,10))}</div>
     </div>
   </div>`;
+}
+// One task as a row with its next step as a single button (used on the dashboard).
+function workRow(t){
+  const p = projectById(t.projectId);
+  return `<div class="work-row" data-act="go" data-id="#/task/${t.id}">
+    <div class="wr-main"><b>${esc(t.title)}</b><small>${esc(p?p.name:'')}${p&&p.client?' · '+esc(p.client):''}</small></div>
+    <div class="wr-meta">${statusPill(t.status)}${dueTag(t)}</div>
+    <div class="wr-act">${quickAction(t)}</div></div>`;
+}
+// The next step for a task, as one button – only for your own tasks (or open ones you can take).
+function quickAction(t){
+  if (!t.assignee && t.status!=='Completed') return `<button class="btn sm primary" data-act="claim" data-id="${t.id}">Take</button>`;
+  if (t.assignee!==me.id) return '';
+  if (t.status==='Assigned') return `<button class="btn sm primary" data-act="start" data-id="${t.id}">Start</button>`;
+  if (t.status==='In Progress' || t.status==='Corrections') return `<button class="btn sm ok" data-act="complete" data-id="${t.id}">${ic('check')}Complete</button>`;
+  return '';
 }
 function feedHtml(list){
   if (!list.length) return '<div class="empty">No activity yet.</div>';
@@ -826,13 +850,13 @@ function viewProject(id){
   <div class="grid side-r">
     <div>
       <div class="card"><div class="card-head"><h3>Team &amp; tasks</h3></div>
-        <div class="table-wrap"><table><thead><tr><th>Task</th><th>Assignee</th><th>Priority</th><th>Due</th><th>Status</th><th class="num">Corr.</th><th></th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>Task</th><th>Assignee</th><th>Due</th><th>Status</th><th class="num">Corr.</th><th></th></tr></thead><tbody>
         ${ts.length ? ts.map(t=>`<tr class="click" data-act="go" data-id="#/task/${t.id}">
           <td><b>${esc(t.title)}</b>${pendingTransfer(t.id)?' <span class="tag-transfer">Transfer pending</span>':''}${t.workPath?`<div class="wp-small" title="Work folder">${esc(t.workPath)}</div>`:''}</td>
-          <td>${who(t.assignee)}</td><td>${prioPill(t.priority)}</td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td>
+          <td>${who(t.assignee)}</td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td>
           <td class="num">${(t.corrOur||0)+(t.corrClient||0)}</td>
-          <td>${!t.assignee && t.status!=='Completed' ? `<button class="btn sm primary" data-act="claim" data-id="${t.id}">Take this</button>`:''}</td></tr>`).join('')
-          : `<tr><td colspan="7" class="empty">No tasks yet. Edit the project to set up the team.</td></tr>`}
+          <td>${quickAction(t)}</td></tr>`).join('')
+          : `<tr><td colspan="6" class="empty">No tasks yet. Edit the project to set up the team.</td></tr>`}
         </tbody></table></div></div>
       <div class="card"><h3>Project details</h3><div class="info-grid">
         ${fieldBox('Client', esc(p.client))}${fieldBox('Writer', esc(p.writer))}${fieldBox('AE', esc(p.ae))}
@@ -942,26 +966,26 @@ function viewSummary(){
 
 /* ---------------- task ---------------- */
 function taskActionButtons(t){
-  const b = [], mine = t.assignee===me.id, pt = pendingTransfer(t.id);
+  const b = [], more = [], mine = t.assignee===me.id, pt = pendingTransfer(t.id), canAct = mine || isAdmin();
   if (!t.assignee && t.status!=='Completed') b.push(`<button class="btn primary" data-act="claim" data-id="${t.id}">Take this task</button>`);
   if (mine && t.status==='Assigned') b.push(`<button class="btn primary" data-act="start" data-id="${t.id}">Start work</button>`);
-  if (mine && t.status==='In Progress') b.push(`<button class="btn primary" data-act="submit" data-id="${t.id}">${(t.slot==='dop'||t.slot==='director')?'Mark done':'Submit for internal review'}</button>`);
-  if (mine && t.status==='Corrections') b.push(`<button class="btn primary" data-act="start" data-id="${t.id}">Start corrections</button>`);
-  if (isAdmin() && t.status==='Internal Review') {
-    b.push(`<button class="btn ok" data-act="approveInternal" data-id="${t.id}">Approve → send to client</button>`);
-    b.push(`<button class="btn danger" data-act="corrOur" data-id="${t.id}">Request corrections (our side)</button>`);
-    b.push(`<button class="btn" data-act="complete" data-id="${t.id}">Mark completed (no client review)</button>`);
-  }
-  if (isAdmin() && t.status==='Client Review') {
-    b.push(`<button class="btn ok" data-act="complete" data-id="${t.id}">Client approved → completed</button>`);
-    b.push(`<button class="btn danger" data-act="corrClient" data-id="${t.id}">Client corrections</button>`);
-  }
-  if (mine && !pt && t.status!=='Completed') b.push(`<button class="btn" data-act="transfer" data-id="${t.id}">Transfer to someone</button>`);
-  if (isAdmin() && t.status==='Completed') b.push(`<button class="btn" data-act="reopen" data-id="${t.id}">Reopen</button>`);
-  if (isAdmin()) { b.push(`<button class="btn" data-act="editTask" data-id="${t.id}">Edit / assign</button>`); b.push(`<button class="btn danger" data-act="deleteTask" data-id="${t.id}">Delete</button>`); }
-  else if (mine) b.push(`<button class="btn" data-act="editLinks" data-id="${t.id}">Update links</button>`);
-  if ((mine || isAdmin()) && t.status!=='Backlog' && t.status!=='Assigned') b.push(`<button class="btn" data-act="roleDetails" data-id="${t.id}">${t.slot==='dop'?'Camera &amp; lenses':t.slot==='director'?'Shoot date &amp; crew':'Folder, footage &amp; tools'}</button>`);
-  return b.join('');
+  if (canAct && (t.status==='In Progress' || t.status==='Corrections')) b.push(`<button class="btn ok" data-act="complete" data-id="${t.id}">${ic('check')}Mark complete</button>`);
+  if (canAct && t.status==='Completed') b.push(`<button class="btn danger" data-act="reopen" data-id="${t.id}">Reopen for corrections</button>`);
+  if (canAct && t.slot && t.status!=='Backlog' && t.status!=='Assigned') more.push(`<button class="btn" data-act="roleDetails" data-id="${t.id}">${t.slot==='dop'?'Camera &amp; lenses':t.slot==='director'?'Shoot date &amp; crew':'Folder, footage &amp; tools'}</button>`);
+  if (mine && !pt && t.status!=='Completed') more.push(`<button class="btn" data-act="transfer" data-id="${t.id}">Transfer to someone</button>`);
+  if (isAdmin()) { more.push(`<button class="btn" data-act="editTask" data-id="${t.id}">Edit / assign</button>`); more.push(`<button class="btn danger" data-act="deleteTask" data-id="${t.id}">Delete</button>`); }
+  else if (mine) more.push(`<button class="btn" data-act="editLinks" data-id="${t.id}">Update links</button>`);
+  return b.join('') + (b.length && more.length ? '<span class="ab-sep"></span>' : '') + more.join('');
+}
+// A one-line hint about what to do next on a task.
+function stepHint(t){
+  const mine = t.assignee===me.id;
+  if (!t.assignee && t.status!=='Completed') return 'Nobody is on this task yet – anyone can take it.';
+  if (t.status==='Assigned') return mine ? 'Press “Start work” when you begin.' : `Waiting for ${esc(userName(t.assignee))} to start.`;
+  if (t.status==='In Progress') return mine ? 'When the work is finished, press “Mark complete”.' : `${esc(userName(t.assignee))} is working on this.`;
+  if (t.status==='Corrections') return mine ? 'Fix the corrections below, then press “Mark complete” again.' : `${esc(userName(t.assignee))} is fixing corrections.`;
+  if (t.status==='Completed') return 'Done. If corrections come in from the client or the team, reopen it.';
+  return '';
 }
 function viewTask(id){
   const t = taskById(id); if (!t) return notFound('task');
@@ -976,7 +1000,7 @@ function viewTask(id){
   }
   if (t.status==='Corrections') {
     const last = db.comments.filter(c=>c.taskId===t.id && c.kind==='correction').sort((a,b)=>a.at<b.at?-1:1).pop();
-    banner += `<div class="banner err"><div><b>Corrections requested (${t.correctionSide==='client'?'client side':'our side'})</b>${last?`<br><span class="cmt-text">${esc(last.text)}</span>`:''}</div></div>`;
+    banner += `<div class="banner err"><div><b>Corrections needed (${t.correctionSide==='client'?'from the client':'from our team'})</b>${last?`<br><span class="cmt-text">${esc(last.text)}</span>`:''}</div></div>`;
   }
   const comments = db.comments.filter(c=>c.taskId===t.id).sort((a,b)=>a.at<b.at?-1:1);
   const acts = db.activity.filter(a=>a.taskId===t.id).slice(0,20);
@@ -985,6 +1009,7 @@ function viewTask(id){
     <div class="sub">${p?`<a href="#/project/${p.id}">${esc(p.name)}</a> · ${esc(p.client||'')}`:'No project'} &nbsp;${statusPill(t.status)} ${prioPill(t.priority)}</div></div></div>
   ${banner}
   <div class="action-bar">${taskActionButtons(t)}</div>
+  <div class="step-hint">${ic('clock')}${stepHint(t)}</div>
   <div class="grid side-r">
     <div>
       <div class="card"><h3>Brief</h3><div class="cmt-text">${esc(t.brief) || '<span class="muted">No brief.</span>'}</div></div>
@@ -1036,13 +1061,13 @@ function viewMy(){
   const active = mine.filter(t=>t.status!=='Completed').sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999'));
   const done = mine.filter(t=>t.status==='Completed').sort((a,b)=>(b.completedAt||'').localeCompare(a.completedAt||''));
   const backlog = db.tasks.filter(t=>!t.assignee && t.status!=='Completed');
-  const row = (t, extra='') => `<tr class="click" data-act="go" data-id="#/task/${t.id}"><td><b>${esc(t.title)}</b><div class="muted" style="font-size:12px">${esc(projectById(t.projectId)?.name||'')}</div></td><td>${prioPill(t.priority)}</td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td><td>${extra}</td></tr>`;
-  const tbl = (rows, empty) => rows.length ? `<div class="table-wrap"><table><thead><tr><th>Task</th><th>Priority</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+  const row = t => `<tr class="click" data-act="go" data-id="#/task/${t.id}"><td><b>${esc(t.title)}</b><div class="muted" style="font-size:12px">${esc(projectById(t.projectId)?.name||'')}</div></td><td>${dueTag(t)}</td><td>${statusPill(t.status)}</td><td class="num">${quickAction(t)}</td></tr>`;
+  const tbl = (rows, empty) => rows.length ? `<div class="table-wrap"><table><thead><tr><th>Task</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
   return `<div class="page-head"><div><h1>My Tasks</h1><div class="sub">${active.length} active · ${done.length} completed</div></div></div>
   ${incoming.length ? `<div class="card"><h3>Handover requests for you</h3>${incoming.map(x=>{ const t=taskById(x.taskId); return t?`<div class="attn"><div class="txt"><b>${esc(userName(x.from))}</b> wants to hand over <a href="#/task/${t.id}">${esc(t.title)}</a><small>${esc(x.reason||'No reason given')}</small></div><div class="acts"><button class="btn sm ok" data-act="trAccept" data-id="${x.id}">Accept</button><button class="btn sm" data-act="trDecline" data-id="${x.id}">Decline</button></div></div>`:''; }).join('')}</div>`:''}
   ${outgoing.length ? `<div class="card"><h3>Your pending handovers</h3>${outgoing.map(x=>{ const t=taskById(x.taskId); return t?`<div class="attn"><div class="txt"><a href="#/task/${t.id}">${esc(t.title)}</a> → waiting for <b>${esc(userName(x.to))}</b> to accept</div><div class="acts"><button class="btn sm" data-act="trCancel" data-id="${x.id}">Cancel</button></div></div>`:''; }).join('')}</div>`:''}
   <div class="card"><h3>Working on</h3>${tbl(active.map(t=>row(t)), 'You have no active tasks. Take one from the open tasks below.')}</div>
-  <div class="card"><h3>Open tasks you can take</h3>${tbl(backlog.map(t=>row(t, `<button class="btn sm primary" data-act="claim" data-id="${t.id}">Take this</button>`)), 'No unassigned tasks right now.')}</div>
+  <div class="card"><h3>Open tasks you can take</h3>${tbl(backlog.map(row), 'No unassigned tasks right now.')}</div>
   <div class="card"><h3>Completed</h3>${tbl(done.slice(0,20).map(t=>row(t)), 'Nothing completed yet.')}</div>`;
 }
 
@@ -1294,13 +1319,15 @@ function modalLinks(id){
     if (failed(r)) return r; render(); toast('Links saved');
   });
 }
-function modalCorrections(id, side){
-  const t = taskById(id);
-  openModal(side==='client'?'Client corrections':'Request corrections (our side)',
-    `<p class="muted" style="margin-top:0">“${esc(t.title)}” goes back to ${esc(userName(t.assignee))} with your notes.</p>
-     <label>What needs to change? *<textarea name="text" rows="5" required placeholder="List the changes clearly…"></textarea></label>`, 'Send for corrections', async fd => {
-    const r = await api('corrections', { id, side, text: fd.text });
-    if (failed(r)) return r; render(); toast('Sent back for corrections');
+function modalReopen(id){
+  const t = taskById(id); if (!t) return;
+  const other = t.assignee && t.assignee!==me.id;
+  openModal('Reopen for corrections', `<p class="muted" style="margin-top:0">“${esc(t.title)}” goes back to <b>Corrections</b>${other?` and ${esc(userName(t.assignee))} gets a notification`:''}.</p>
+     <div class="fgroup"><span class="flabel">Who asked for the corrections?</span>${chips('side', ['Client','Our team'], 'Client', 'radio')}</div>
+     <label>What needs to change? *<textarea name="text" rows="5" required placeholder="List the changes clearly…"></textarea></label>`, 'Reopen task', async (fd, form) => {
+    const side = chipValue(form, 'side')==='Our team' ? 'our' : 'client';
+    const r = await api('reopen', { id, side, text: fd.text });
+    if (failed(r)) return r; render(); toast('Reopened for corrections');
   });
 }
 function modalTransfer(id){
@@ -1391,17 +1418,9 @@ async function act(a, id, el){
       else await run('start', { id });
       break;
     }
-    case 'submit': {
-      const t = taskById(id);
-      if (t && (t.slot==='dop'||t.slot==='director')) { await run('submit', { id }, 'Marked done'); break; }
-      if (t && !t.draftLink && !await confirmBox('There is no draft link on this task yet. Submit it for review anyway?', 'Submit anyway')) return;
-      await run('submit', { id }, 'Sent for internal review'); break;
-    }
-    case 'approveInternal': await run('approveInternal', { id }, 'Approved and sent to the client'); break;
-    case 'complete': await run('complete', { id }, 'Task completed'); break;
-    case 'reopen': await run('reopen', { id }, 'Task reopened'); break;
-    case 'corrOur': modalCorrections(id, 'our'); break;
-    case 'corrClient': modalCorrections(id, 'client'); break;
+    case 'submit':
+    case 'complete': await run('complete', { id }, 'Marked complete'); break;
+    case 'reopen': modalReopen(id); break;
     case 'transfer': modalTransfer(id); break;
     case 'trAccept': await run('transferAccept', { id }, 'The task is now yours'); break;
     case 'trForce': await run('transferForce', { id }, 'Task moved'); break;
